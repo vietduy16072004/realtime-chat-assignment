@@ -1,0 +1,39 @@
+# Secrets
+.env
+.env.*
+!.env.example
+infra/n8n/.env
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# .NET
+**/bin/
+**/obj/
+TestResults/
+
+# Angular
+**/node_modules/
+apps/web/dist/
+.angular/
+
+# Flutter
+.dart_tool/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Android/iOS local files
+local.properties
+*.jks
+*.keystore
+key.properties
+
+# IDE
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
