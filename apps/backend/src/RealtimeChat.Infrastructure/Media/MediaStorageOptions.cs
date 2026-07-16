@@ -11,6 +11,15 @@ public sealed record MediaStorageOptions(
 {
     public static MediaStorageOptions FromConfiguration(IConfiguration configuration)
     {
+        var options = TryFromConfiguration(configuration);
+        if (options is null)
+            throw new InvalidOperationException(
+                "MediaStorage configuration is required. Configure it with User Secrets or environment variables.");
+        return options;
+    }
+
+    public static MediaStorageOptions? TryFromConfiguration(IConfiguration configuration)
+    {
         var section = configuration.GetSection("MediaStorage");
         var options = new MediaStorageOptions(
             section["Endpoint"]?.Trim() ?? string.Empty,
@@ -22,8 +31,7 @@ public sealed record MediaStorageOptions(
             || string.IsNullOrWhiteSpace(options.AccessKey)
             || string.IsNullOrWhiteSpace(options.SecretKey)
             || string.IsNullOrWhiteSpace(options.BucketName))
-            throw new InvalidOperationException(
-                "MediaStorage configuration is required. Configure it with User Secrets or environment variables.");
+            return null;
         return options;
     }
 }

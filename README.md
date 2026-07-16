@@ -1,68 +1,41 @@
 # Realtime Chat
 
-Realtime Chat is a Phase 1 foundation for a cross-platform messaging system. It combines an ASP.NET Core modular monolith, Angular web application, Flutter Android/iOS application, an API-backed MCP host, and local n8n automation.
+Realtime Chat is a cross-platform messaging system built as a Clean Architecture modular monolith. The ASP.NET Core backend provides JWT authentication, direct/group conversations, text and image messages, receipts, SignalR realtime delivery, private MinIO media storage, and a privileged HTTP Integration API for future MCP/n8n automation.
 
-## Architecture summary
+## Architecture
 
-The backend follows Clean Architecture with feature-first Vertical Slices inside a modular monolith. Web and mobile clients communicate only with `RealtimeChat.Api`. MCP and n8n use HTTP APIs and never access PostgreSQL directly. Messages must be persisted before SignalR broadcast, and image bytes belong in object storage rather than PostgreSQL.
+- PostgreSQL is the source of truth; REST commands persist before SignalR broadcasts.
+- Image metadata is stored in PostgreSQL and normalized bytes in a private MinIO bucket.
+- Angular, Flutter, MCP and n8n communicate through HTTP/SignalR APIs and never access the database directly.
+- Controllers, hubs, components and widgets remain thin; business rules live in Application/Domain.
 
-See [System architecture](docs/architecture.md) and [ADR 0001](docs/adr/0001-modular-monolith-clean-architecture.md).
+See [architecture](docs/architecture.md), [ADR 0001](docs/adr/0001-modular-monolith-clean-architecture.md), and the official [Phase 2 → Phase 3 handoff](docs/handoffs/phase-2-to-phase-3.md).
 
-## Technology stack
+## Local backend
 
-- .NET SDK 9.0.305 / ASP.NET Core 9
-- Angular CLI 21.1.0, Node.js 24.12.0, npm 11.6.2
-- Flutter 3.44.6 and Dart 3.12.2
-- PostgreSQL, SignalR, object storage, and future AI image provider integrations
-- n8n local automation
-
-## Monorepo structure
-
-```text
-apps/backend/   .NET source and tests
-apps/web/       Angular application
-apps/mobile/    Flutter Android/iOS application
-automation/n8n/ Versionable n8n workflow exports
-docs/           Architecture, ADRs, and roadmap
-infra/n8n/      Local n8n Docker Compose environment
-scripts/        Repository verification scripts
-```
-
-## Prerequisites
-
-Install .NET 9, Node.js/npm, Angular CLI, Flutter/Dart, and the Android/iOS platform toolchains needed for the target platform. Docker Desktop is required only when running local n8n.
-
-## Backend
+Prerequisites: .NET SDK 9, PostgreSQL, and MinIO when testing media features. Configure connection, JWT, media and integration values with User Secrets or environment variables.
 
 ```powershell
 dotnet restore RealtimeChat.sln
 dotnet build RealtimeChat.sln --no-restore
 dotnet test RealtimeChat.sln --no-build
+
+dotnet ef database update --project apps/backend/src/RealtimeChat.Infrastructure/RealtimeChat.Infrastructure.csproj --startup-project apps/backend/src/RealtimeChat.Api/RealtimeChat.Api.csproj --context RealtimeChatDbContext
+
+dotnet run --project apps/backend/src/RealtimeChat.Api/RealtimeChat.Api.csproj -- --urls http://localhost:5160
 ```
 
-## Angular
+Local MinIO is documented in [infra/media/README.md](infra/media/README.md):
 
 ```powershell
-cd apps/web
-npm ci
-npm run build
+cd infra/media
+docker compose up -d
 ```
 
-## Flutter
+When the API, PostgreSQL, MinIO, migrations and process environment are ready:
 
 ```powershell
-cd apps/mobile
-flutter pub get
-flutter analyze
-flutter test
+./scripts/test-backend-smoke.ps1 -BaseUrl http://localhost:5160
 ```
 
-## n8n
-
-The existing local runtime is documented in [`infra/n8n/README.md`](infra/n8n/README.md). From that directory, start it with `docker compose up -d`. Local environment secrets remain untracked.
-
-## Current status
-
-Phase 1 provides project boundaries, app shells, health endpoints, marker tests, architecture documentation, and repeatable verification. Authentication, chat business features, realtime delivery, persistence, media, AI, and MCP tools are intentionally deferred.
-
-See the [development roadmap](docs/development-roadmap.md) for the six planned phases.
+Local n8n setup remains in [infra/n8n/README.md](infra/n8n/README.md). No local `.env`, token, password, connection string or storage credential is committed.
