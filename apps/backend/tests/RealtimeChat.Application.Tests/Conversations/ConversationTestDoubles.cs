@@ -80,6 +80,8 @@ internal sealed class FakeConversationRepository : IConversationRepository
             conversation.CreatedAt,
             conversation.LastMessageAt,
             current.Role,
-            members);
+            members,
+            null,
+            0);
     }
 }

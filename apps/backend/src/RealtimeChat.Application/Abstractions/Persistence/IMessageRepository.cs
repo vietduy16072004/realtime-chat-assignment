@@ -1,0 +1,41 @@
+using RealtimeChat.Domain.Chat;
+
+namespace RealtimeChat.Application.Abstractions.Persistence;
+
+public sealed record MessageCursor(DateTimeOffset CreatedAt, Guid Id);
+
+public sealed record ReplyMessageReadModel(
+    Guid Id,
+    Guid SenderId,
+    string SenderUsername,
+    string? Text,
+    bool IsDeleted);
+
+public sealed record MessageReadModel(
+    Guid Id,
+    Guid ConversationId,
+    Guid ClientMessageId,
+    MessageType Type,
+    Guid SenderId,
+    string SenderUsername,
+    string SenderEmail,
+    string? Text,
+    ReplyMessageReadModel? ReplyTo,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? EditedAt,
+    DateTimeOffset? DeletedAt,
+    int RecipientCount,
+    int DeliveredCount,
+    int ReadCount);
+
+public sealed record MessagePageReadModel(IReadOnlyList<MessageReadModel> Items, bool HasMore);
+
+public interface IMessageRepository
+{
+    Task<Message?> GetBySenderAndClientMessageIdAsync(Guid senderId, Guid clientMessageId, CancellationToken cancellationToken);
+    Task<Message?> GetByIdAsync(Guid messageId, CancellationToken cancellationToken);
+    Task<Message?> GetTrackedAsync(Guid messageId, CancellationToken cancellationToken);
+    Task<MessageReadModel?> GetResponseAsync(Guid messageId, CancellationToken cancellationToken);
+    Task<MessagePageReadModel> ListAsync(Guid conversationId, MessageCursor? cursor, int limit, CancellationToken cancellationToken);
+    Task AddAsync(Message message, CancellationToken cancellationToken);
+}

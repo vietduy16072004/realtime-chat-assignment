@@ -65,7 +65,18 @@ internal static class ConversationSupport
             model.CreatedAt,
             model.LastMessageAt,
             model.CurrentUserRole.ToString(),
-            model.ActiveMembers.Select(ToMember).ToArray());
+            model.ActiveMembers.Select(ToMember).ToArray(),
+            model.LastMessage is null
+                ? null
+                : new ConversationLastMessageResponse(
+                    model.LastMessage.Id,
+                    model.LastMessage.SenderId,
+                    model.LastMessage.SenderUsername,
+                    model.LastMessage.Type.ToString(),
+                    model.LastMessage.IsDeleted ? null : model.LastMessage.Text,
+                    model.LastMessage.CreatedAt,
+                    model.LastMessage.IsDeleted),
+            model.UnreadCount);
 
     private static ConversationMemberResponse ToMember(ConversationMemberReadModel member) =>
         new(member.UserId, member.Username, member.Email, member.Role.ToString(), member.JoinedAt);

@@ -73,6 +73,15 @@ public sealed class Conversation
         UpdatedAt = updatedAt.ToUniversalTime();
     }
 
+    public void RecordMessageCreated(DateTimeOffset messageCreatedAt)
+    {
+        var normalized = messageCreatedAt.ToUniversalTime();
+        if (normalized < CreatedAt)
+            throw new DomainException("Message creation cannot predate its conversation.");
+        if (!LastMessageAt.HasValue || normalized > LastMessageAt.Value)
+            LastMessageAt = normalized;
+    }
+
     public Guid Id { get; private set; }
     public ConversationType Type { get; private set; }
     public string? Title { get; private set; }

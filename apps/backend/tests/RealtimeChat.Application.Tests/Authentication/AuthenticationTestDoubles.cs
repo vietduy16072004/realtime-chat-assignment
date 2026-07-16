@@ -74,7 +74,12 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken)
     {
         SaveCount++;
-        if (ExceptionToThrow is not null) throw ExceptionToThrow;
+        if (ExceptionToThrow is not null)
+        {
+            var exception = ExceptionToThrow;
+            ExceptionToThrow = null;
+            throw exception;
+        }
         return Task.FromResult(1);
     }
 }

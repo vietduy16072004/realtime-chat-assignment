@@ -9,6 +9,15 @@ public sealed record ConversationMemberReadModel(
     ConversationMemberRole Role,
     DateTimeOffset JoinedAt);
 
+public sealed record ConversationLastMessageReadModel(
+    Guid Id,
+    Guid SenderId,
+    string SenderUsername,
+    MessageType Type,
+    string? Text,
+    DateTimeOffset CreatedAt,
+    bool IsDeleted);
+
 public sealed record ConversationReadModel(
     Guid Id,
     ConversationType Type,
@@ -16,7 +25,9 @@ public sealed record ConversationReadModel(
     DateTimeOffset CreatedAt,
     DateTimeOffset? LastMessageAt,
     ConversationMemberRole CurrentUserRole,
-    IReadOnlyList<ConversationMemberReadModel> ActiveMembers);
+    IReadOnlyList<ConversationMemberReadModel> ActiveMembers,
+    ConversationLastMessageReadModel? LastMessage,
+    int UnreadCount);
 
 public interface IConversationRepository
 {
