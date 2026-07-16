@@ -1,7 +1,10 @@
 using RealtimeChat.Application.Abstractions.Authentication;
 using RealtimeChat.Application.Abstractions.Persistence;
+using RealtimeChat.Application.Abstractions.Realtime;
+using RealtimeChat.Application.Features.Realtime;
 using RealtimeChat.Application.Common.Exceptions;
 using RealtimeChat.Contracts.Conversations;
+using RealtimeChat.Contracts.Realtime;
 using RealtimeChat.Domain.Chat;
 using RealtimeChat.Domain.Identity;
 
@@ -11,7 +14,8 @@ public sealed class CreateDirectConversationHandler(
     ICurrentUser currentUser,
     IUserRepository users,
     IConversationRepository conversations,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IRealtimeEventPublisher? realtimePublisher = null)
 {
     public async Task<CreateDirectConversationResponse> HandleAsync(
         CreateDirectConversationCommand command,
@@ -52,8 +56,15 @@ public sealed class CreateDirectConversationHandler(
                 await GetDetail(existing.Id, userId, cancellationToken), false);
         }
 
-        return new CreateDirectConversationResponse(
-            await GetDetail(conversation.Id, userId, cancellationToken), true);
+        var response = await GetDetail(conversation.Id, userId, cancellationToken);
+        await RealtimePublish.ToUsersAsync(
+            realtimePublisher,
+            RealtimeEventNames.ConversationCreated,
+            new ConversationCreatedRealtimeEvent(conversation.Id, response),
+            new[] { userId, target.Id },
+            conversation.Id,
+            cancellationToken);
+        return new CreateDirectConversationResponse(response, true);
     }
 
     private async Task<ConversationDetailResponse> GetDetail(

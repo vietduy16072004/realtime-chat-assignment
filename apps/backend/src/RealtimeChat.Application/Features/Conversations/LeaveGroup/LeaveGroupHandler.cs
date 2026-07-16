@@ -1,14 +1,19 @@
 using RealtimeChat.Application.Abstractions.Authentication;
 using RealtimeChat.Application.Abstractions.Persistence;
+using RealtimeChat.Application.Abstractions.Realtime;
+using RealtimeChat.Application.Features.Realtime;
 using RealtimeChat.Application.Common.Exceptions;
 using RealtimeChat.Domain.Chat;
+using RealtimeChat.Contracts.Realtime;
 
 namespace RealtimeChat.Application.Features.Conversations.LeaveGroup;
 
 public sealed class LeaveGroupHandler(
     ICurrentUser currentUser,
     IConversationRepository conversations,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IRealtimeEventPublisher? realtimePublisher = null,
+    IRealtimeAudienceRepository? realtimeAudience = null)
 {
     public async Task HandleAsync(Guid conversationId, CancellationToken cancellationToken)
     {
@@ -22,5 +27,35 @@ public sealed class LeaveGroupHandler(
 
         membership.Leave(DateTimeOffset.UtcNow);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await RealtimePublish.BestEffortAsync(async () =>
+        {
+            await RealtimePublish.ToUsersAsync(
+                realtimePublisher,
+                RealtimeEventNames.ConversationRemoved,
+                new ConversationRemovedRealtimeEvent(conversationId),
+                new[] { userId },
+                conversationId,
+                cancellationToken);
+            if (realtimeAudience is not null)
+            {
+                var active = await realtimeAudience.GetActiveConversationMemberUserIdsAsync(
+                    conversationId, cancellationToken);
+                if (active.Count > 0)
+                {
+                    var model = await conversations.GetDetailAsync(conversationId, active[0], cancellationToken);
+                    if (model is not null)
+                    {
+                        await RealtimePublish.ToUsersAsync(
+                            realtimePublisher,
+                            RealtimeEventNames.ConversationUpdated,
+                            new ConversationUpdatedRealtimeEvent(
+                                conversationId, ConversationSupport.ToDetail(model)),
+                            active,
+                            conversationId,
+                            cancellationToken);
+                    }
+                }
+            }
+        });
     }
 }

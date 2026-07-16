@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using RealtimeChat.Api.Authentication;
 using RealtimeChat.Api.ErrorHandling;
+using RealtimeChat.Api.Realtime;
 using RealtimeChat.Application.Abstractions.Authentication;
+using RealtimeChat.Application.Abstractions.Realtime;
 using RealtimeChat.Application.Features.Authentication.GetCurrentUser;
 using RealtimeChat.Application.Features.Authentication.Login;
 using RealtimeChat.Application.Features.Authentication.Logout;
@@ -33,6 +35,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 
 builder.Services.AddControllers();
+builder.Services.AddSignalR();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
@@ -60,6 +63,8 @@ builder.Services.AddScoped<EditMessageHandler>();
 builder.Services.AddScoped<DeleteMessageHandler>();
 builder.Services.AddScoped<MarkMessageDeliveredHandler>();
 builder.Services.AddScoped<MarkMessageReadHandler>();
+builder.Services.AddSingleton<IRealtimeConnectionTracker, RealtimeConnectionTracker>();
+builder.Services.AddSingleton<IRealtimeEventPublisher, SignalRRealtimeEventPublisher>();
 
 var jwtOptions = JwtOptions.FromConfiguration(builder.Configuration);
 builder.Services
@@ -67,6 +72,17 @@ builder.Services
     .AddJwtBearer(options =>
     {
         options.MapInboundClaims = false;
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var token = context.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(token)
+                    && context.HttpContext.Request.Path.StartsWithSegments("/hubs/chat"))
+                    context.Token = token;
+                return Task.CompletedTask;
+            },
+        };
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -100,5 +116,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<ChatHub>("/hubs/chat", options =>
+{
+    options.CloseOnAuthenticationExpiration = true;
+});
 
 app.Run();

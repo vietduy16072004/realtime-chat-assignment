@@ -1,14 +1,19 @@
 using RealtimeChat.Application.Abstractions.Authentication;
 using RealtimeChat.Application.Abstractions.Persistence;
+using RealtimeChat.Application.Abstractions.Realtime;
+using RealtimeChat.Application.Features.Realtime;
 using RealtimeChat.Application.Common.Exceptions;
 using RealtimeChat.Domain.Chat;
+using RealtimeChat.Contracts.Realtime;
 
 namespace RealtimeChat.Application.Features.Conversations.RemoveGroupMember;
 
 public sealed class RemoveGroupMemberHandler(
     ICurrentUser currentUser,
     IConversationRepository conversations,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IRealtimeEventPublisher? realtimePublisher = null,
+    IRealtimeAudienceRepository? realtimeAudience = null)
 {
     public async Task HandleAsync(Guid conversationId, Guid userId, CancellationToken cancellationToken)
     {
@@ -24,5 +29,25 @@ public sealed class RemoveGroupMemberHandler(
 
         membership.Leave(DateTimeOffset.UtcNow);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await RealtimePublish.BestEffortAsync(async () =>
+        {
+            await RealtimePublish.ToUsersAsync(
+                realtimePublisher,
+                RealtimeEventNames.ConversationRemoved,
+                new ConversationRemovedRealtimeEvent(conversationId),
+                new[] { userId },
+                conversationId,
+                cancellationToken);
+            var model = await conversations.GetDetailAsync(conversationId, ownerId, cancellationToken)
+                ?? throw new NotFoundException("Conversation was not found.");
+            await RealtimePublish.ToConversationAsync(
+                realtimePublisher,
+                realtimeAudience,
+                RealtimeEventNames.ConversationUpdated,
+                new ConversationUpdatedRealtimeEvent(conversationId, ConversationSupport.ToDetail(model)),
+                conversationId,
+                null,
+                cancellationToken);
+        });
     }
 }
