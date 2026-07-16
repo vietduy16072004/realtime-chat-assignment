@@ -9,6 +9,16 @@ using RealtimeChat.Application.Features.Authentication.Login;
 using RealtimeChat.Application.Features.Authentication.Logout;
 using RealtimeChat.Application.Features.Authentication.Refresh;
 using RealtimeChat.Application.Features.Authentication.Register;
+using RealtimeChat.Application.Features.Users.SearchUsers;
+using RealtimeChat.Application.Features.Conversations.AddGroupMember;
+using RealtimeChat.Application.Features.Conversations.CreateDirectConversation;
+using RealtimeChat.Application.Features.Conversations.CreateGroupConversation;
+using RealtimeChat.Application.Features.Conversations.GetConversation;
+using RealtimeChat.Application.Features.Conversations.LeaveGroup;
+using RealtimeChat.Application.Features.Conversations.ListConversations;
+using RealtimeChat.Application.Features.Conversations.RemoveGroupMember;
+using RealtimeChat.Application.Features.Conversations.TransferGroupOwnership;
+using RealtimeChat.Application.Features.Conversations.UpdateGroupTitle;
 using RealtimeChat.Infrastructure;
 using RealtimeChat.Infrastructure.Authentication;
 
@@ -28,6 +38,16 @@ builder.Services.AddScoped<LoginHandler>();
 builder.Services.AddScoped<RefreshHandler>();
 builder.Services.AddScoped<LogoutHandler>();
 builder.Services.AddScoped<GetCurrentUserHandler>();
+builder.Services.AddScoped<SearchUsersHandler>();
+builder.Services.AddScoped<CreateDirectConversationHandler>();
+builder.Services.AddScoped<CreateGroupConversationHandler>();
+builder.Services.AddScoped<ListConversationsHandler>();
+builder.Services.AddScoped<GetConversationHandler>();
+builder.Services.AddScoped<UpdateGroupTitleHandler>();
+builder.Services.AddScoped<AddGroupMemberHandler>();
+builder.Services.AddScoped<RemoveGroupMemberHandler>();
+builder.Services.AddScoped<TransferGroupOwnershipHandler>();
+builder.Services.AddScoped<LeaveGroupHandler>();
 
 var jwtOptions = JwtOptions.FromConfiguration(builder.Configuration);
 builder.Services

@@ -1,0 +1,25 @@
+using RealtimeChat.Application.Abstractions.Authentication;
+using RealtimeChat.Application.Abstractions.Persistence;
+using RealtimeChat.Application.Common.Exceptions;
+using RealtimeChat.Contracts.Conversations;
+
+namespace RealtimeChat.Application.Features.Conversations.UpdateGroupTitle;
+
+public sealed class UpdateGroupTitleHandler(
+    ICurrentUser currentUser,
+    IConversationRepository conversations,
+    IUnitOfWork unitOfWork)
+{
+    public async Task<ConversationDetailResponse> HandleAsync(
+        Guid conversationId, string title, CancellationToken cancellationToken)
+    {
+        var userId = ConversationSupport.GetCurrentUserId(currentUser);
+        var conversation = await GroupAuthorization.RequireGroupAsync(conversations, conversationId, cancellationToken);
+        await GroupAuthorization.RequireOwnerAsync(conversations, conversationId, userId, cancellationToken);
+        ConversationSupport.UpdateGroupTitle(conversation, title, DateTimeOffset.UtcNow);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        var model = await conversations.GetDetailAsync(conversationId, userId, cancellationToken)
+            ?? throw new NotFoundException("Conversation was not found.");
+        return ConversationSupport.ToDetail(model);
+    }
+}

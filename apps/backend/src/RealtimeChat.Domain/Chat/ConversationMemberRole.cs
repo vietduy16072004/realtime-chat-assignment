@@ -1,3 +1,3 @@
 namespace RealtimeChat.Domain.Chat;
 
-public enum ConversationMemberRole { Owner, Admin, Member }
+public enum ConversationMemberRole { Owner, Member }

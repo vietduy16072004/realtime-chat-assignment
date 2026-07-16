@@ -21,6 +21,30 @@ internal sealed class FakeUserRepository : IUserRepository
     public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         Task.FromResult(Users.SingleOrDefault(x => x.Id == id));
 
+    public Task<IReadOnlyList<User>> GetActiveByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<User>>(Users
+            .Where(x => ids.Contains(x.Id) && x.Status == UserStatus.Active)
+            .ToArray());
+
+    public Task<IReadOnlyList<User>> SearchActiveAsync(
+        string query,
+        Guid excludedUserId,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        var normalizedQuery = query.Trim();
+        return Task.FromResult<IReadOnlyList<User>>(Users
+            .Where(x => x.Id != excludedUserId && x.Status == UserStatus.Active)
+            .Where(x => x.Username.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase)
+                || x.Email.Equals(normalizedQuery, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(x => x.NormalizedUsername, StringComparer.Ordinal)
+            .ThenBy(x => x.Id)
+            .Take(limit)
+            .ToArray());
+    }
+
     public Task AddAsync(User user, CancellationToken cancellationToken)
     {
         Users.Add(user);
@@ -45,10 +69,12 @@ internal sealed class FakeRefreshTokenRepository : IRefreshTokenRepository
 internal sealed class FakeUnitOfWork : IUnitOfWork
 {
     public int SaveCount { get; private set; }
+    public Exception? ExceptionToThrow { get; set; }
 
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken)
     {
         SaveCount++;
+        if (ExceptionToThrow is not null) throw ExceptionToThrow;
         return Task.FromResult(1);
     }
 }

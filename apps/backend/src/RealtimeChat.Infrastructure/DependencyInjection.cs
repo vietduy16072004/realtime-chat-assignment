@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddSingleton<IRefreshTokenService, RefreshTokenService>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IConversationRepository, ConversationRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         return services;
