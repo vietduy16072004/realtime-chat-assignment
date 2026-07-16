@@ -1,7 +1,10 @@
 using RealtimeChat.Application.Abstractions.Authentication;
 using RealtimeChat.Application.Abstractions.Persistence;
+using RealtimeChat.Application.Abstractions.Realtime;
 using RealtimeChat.Application.Common.Exceptions;
 using RealtimeChat.Domain.Chat;
+using RealtimeChat.Contracts.Realtime;
+using RealtimeChat.Application.Features.Realtime;
 
 namespace RealtimeChat.Application.Features.Messages;
 
@@ -10,7 +13,9 @@ public abstract class MessageReceiptHandler(
     IConversationRepository conversations,
     IMessageRepository messages,
     IMessageReceiptRepository receipts,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IRealtimeEventPublisher? realtimePublisher = null,
+    IRealtimeAudienceRepository? realtimeAudience = null)
 {
     protected async Task HandleAsync(
         Guid conversationId,
@@ -29,6 +34,7 @@ public abstract class MessageReceiptHandler(
             throw new ValidationException("A sender cannot create a receipt for their own message.");
 
         var receipt = await receipts.GetTrackedAsync(messageId, userId, cancellationToken);
+        var changed = false;
         if (receipt is null)
         {
             receipt = new MessageReceipt(messageId, userId);
@@ -37,7 +43,7 @@ public abstract class MessageReceiptHandler(
             try
             {
                 await unitOfWork.SaveChangesAsync(cancellationToken);
-                return;
+                changed = true;
             }
             catch (DuplicateReceiptRaceException)
             {
@@ -50,7 +56,30 @@ public abstract class MessageReceiptHandler(
         var readAt = receipt.ReadAt;
         Apply(receipt, markRead);
         if (deliveredAt != receipt.DeliveredAt || readAt != receipt.ReadAt)
+        {
             await unitOfWork.SaveChangesAsync(cancellationToken);
+            changed = true;
+        }
+
+        if (!changed) return;
+        await RealtimePublish.BestEffortAsync(async () =>
+        {
+            var response = await MessageSupport.GetResponseAsync(messages, messageId, cancellationToken);
+            await RealtimePublish.ToConversationAsync(
+                realtimePublisher,
+                realtimeAudience,
+                RealtimeEventNames.MessageReceiptUpdated,
+                new MessageReceiptUpdatedRealtimeEvent(
+                    conversationId,
+                    messageId,
+                    response.ReceiptSummary,
+                    userId,
+                    receipt.DeliveredAt,
+                    receipt.ReadAt),
+                conversationId,
+                messageId,
+                cancellationToken);
+        });
     }
 
     private static void Apply(MessageReceipt receipt, bool markRead)

@@ -1,7 +1,10 @@
 using RealtimeChat.Application.Abstractions.Authentication;
 using RealtimeChat.Application.Abstractions.Persistence;
+using RealtimeChat.Application.Abstractions.Realtime;
+using RealtimeChat.Application.Features.Realtime;
 using RealtimeChat.Application.Common.Exceptions;
 using RealtimeChat.Contracts.Conversations;
+using RealtimeChat.Contracts.Realtime;
 using RealtimeChat.Domain.Chat;
 using RealtimeChat.Domain.Identity;
 
@@ -11,7 +14,8 @@ public sealed class CreateGroupConversationHandler(
     ICurrentUser currentUser,
     IUserRepository users,
     IConversationRepository conversations,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IRealtimeEventPublisher? realtimePublisher = null)
 {
     public async Task<ConversationDetailResponse> HandleAsync(
         CreateGroupConversationCommand command,
@@ -46,6 +50,14 @@ public sealed class CreateGroupConversationHandler(
 
         var model = await conversations.GetDetailAsync(conversation.Id, creatorId, cancellationToken)
             ?? throw new NotFoundException("Conversation was not found.");
-        return ConversationSupport.ToDetail(model);
+        var response = ConversationSupport.ToDetail(model);
+        await RealtimePublish.ToUsersAsync(
+            realtimePublisher,
+            RealtimeEventNames.ConversationCreated,
+            new ConversationCreatedRealtimeEvent(conversation.Id, response),
+            memberships.Select(x => x.UserId).ToArray(),
+            conversation.Id,
+            cancellationToken);
+        return response;
     }
 }

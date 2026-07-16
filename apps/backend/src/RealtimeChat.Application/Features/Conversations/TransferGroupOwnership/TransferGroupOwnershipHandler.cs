@@ -1,14 +1,19 @@
 using RealtimeChat.Application.Abstractions.Authentication;
 using RealtimeChat.Application.Abstractions.Persistence;
+using RealtimeChat.Application.Abstractions.Realtime;
+using RealtimeChat.Application.Features.Realtime;
 using RealtimeChat.Application.Common.Exceptions;
 using RealtimeChat.Domain.Chat;
+using RealtimeChat.Contracts.Realtime;
 
 namespace RealtimeChat.Application.Features.Conversations.TransferGroupOwnership;
 
 public sealed class TransferGroupOwnershipHandler(
     ICurrentUser currentUser,
     IConversationRepository conversations,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IRealtimeEventPublisher? realtimePublisher = null,
+    IRealtimeAudienceRepository? realtimeAudience = null)
 {
     public async Task HandleAsync(Guid conversationId, Guid newOwnerUserId, CancellationToken cancellationToken)
     {
@@ -27,5 +32,19 @@ public sealed class TransferGroupOwnershipHandler(
         owner.ChangeRole(ConversationMemberRole.Member);
         target.ChangeRole(ConversationMemberRole.Owner);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await RealtimePublish.BestEffortAsync(async () =>
+        {
+            var model = await conversations.GetDetailAsync(conversationId, ownerId, cancellationToken)
+                ?? throw new NotFoundException("Conversation was not found.");
+            var response = ConversationSupport.ToDetail(model);
+            await RealtimePublish.ToConversationAsync(
+                realtimePublisher,
+                realtimeAudience,
+                RealtimeEventNames.ConversationUpdated,
+                new ConversationUpdatedRealtimeEvent(conversationId, response),
+                conversationId,
+                null,
+                cancellationToken);
+        });
     }
 }

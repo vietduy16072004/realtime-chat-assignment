@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using RealtimeChat.Application.Abstractions.Authentication;
 using RealtimeChat.Application.Abstractions.Persistence;
+using RealtimeChat.Application.Abstractions.Realtime;
 using RealtimeChat.Infrastructure.Authentication;
 using RealtimeChat.Infrastructure.Persistence;
 using RealtimeChat.Infrastructure.Persistence.Repositories;
@@ -38,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<IConversationRepository, ConversationRepository>();
         services.AddScoped<IMessageRepository, MessageRepository>();
         services.AddScoped<IMessageReceiptRepository, MessageReceiptRepository>();
+        services.AddScoped<IRealtimeAudienceRepository, RealtimeAudienceRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         return services;

@@ -1,7 +1,10 @@
 using RealtimeChat.Application.Abstractions.Authentication;
 using RealtimeChat.Application.Abstractions.Persistence;
+using RealtimeChat.Application.Abstractions.Realtime;
 using RealtimeChat.Application.Common.Exceptions;
 using RealtimeChat.Contracts.Messages;
+using RealtimeChat.Contracts.Realtime;
+using RealtimeChat.Application.Features.Realtime;
 using RealtimeChat.Domain.Chat;
 using RealtimeChat.Domain.Common;
 
@@ -11,7 +14,9 @@ public sealed class SendTextMessageHandler(
     ICurrentUser currentUser,
     IConversationRepository conversations,
     IMessageRepository messages,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IRealtimeEventPublisher? realtimePublisher = null,
+    IRealtimeAudienceRepository? realtimeAudience = null)
 {
     public async Task<SendTextMessageResponse> HandleAsync(
         SendTextMessageCommand command,
@@ -72,8 +77,16 @@ public sealed class SendTextMessageHandler(
             return await ResolveExistingAsync(existing, command, text, cancellationToken);
         }
 
-        return new SendTextMessageResponse(
-            await MessageSupport.GetResponseAsync(messages, message.Id, cancellationToken), true);
+        var response = await MessageSupport.GetResponseAsync(messages, message.Id, cancellationToken);
+        await RealtimePublish.ToConversationAsync(
+            realtimePublisher,
+            realtimeAudience,
+            RealtimeEventNames.MessageCreated,
+            new MessageCreatedRealtimeEvent(command.ConversationId, response),
+            command.ConversationId,
+            message.Id,
+            cancellationToken);
+        return new SendTextMessageResponse(response, true);
     }
 
     private async Task<SendTextMessageResponse> ResolveExistingAsync(
