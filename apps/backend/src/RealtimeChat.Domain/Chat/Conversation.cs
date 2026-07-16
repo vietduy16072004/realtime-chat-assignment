@@ -12,11 +12,12 @@ public sealed class Conversation
         if (id == Guid.Empty || createdByUserId == Guid.Empty)
             throw new DomainException("Conversation and creator ids are required.");
 
-        var normalizedTitle = string.IsNullOrWhiteSpace(title) ? null : title.Trim();
-        if (type == ConversationType.Group && normalizedTitle is null)
-            throw new DomainException("Group conversations require a title.");
-        if (normalizedTitle?.Length > MaxTitleLength)
-            throw new DomainException($"Conversation title cannot exceed {MaxTitleLength} characters.");
+        if (type == ConversationType.Direct)
+            throw new DomainException("Use CreateDirect to create a direct conversation.");
+        if (type != ConversationType.Group)
+            throw new DomainException("Conversation type is invalid.");
+
+        var normalizedTitle = NormalizeGroupTitle(title);
 
         Id = id;
         Type = type;
@@ -26,11 +27,68 @@ public sealed class Conversation
         UpdatedAt = CreatedAt;
     }
 
+    public static Conversation CreateDirect(
+        Guid id,
+        Guid firstUserId,
+        Guid secondUserId,
+        Guid createdByUserId,
+        DateTimeOffset createdAt)
+    {
+        if (id == Guid.Empty || createdByUserId == Guid.Empty)
+            throw new DomainException("Conversation and creator ids are required.");
+        if (createdByUserId != firstUserId && createdByUserId != secondUserId)
+            throw new DomainException("A direct conversation creator must be a participant.");
+
+        var directKey = CreateDirectKey(firstUserId, secondUserId);
+        return new Conversation
+        {
+            Id = id,
+            Type = ConversationType.Direct,
+            Title = null,
+            DirectKey = directKey,
+            CreatedByUserId = createdByUserId,
+            CreatedAt = createdAt.ToUniversalTime(),
+            UpdatedAt = createdAt.ToUniversalTime(),
+        };
+    }
+
+    public static string CreateDirectKey(Guid firstUserId, Guid secondUserId)
+    {
+        if (firstUserId == Guid.Empty || secondUserId == Guid.Empty)
+            throw new DomainException("Both direct-conversation user ids are required.");
+        if (firstUserId == secondUserId)
+            throw new DomainException("A direct conversation requires two different users.");
+
+        var ids = new[] { firstUserId.ToString("N"), secondUserId.ToString("N") };
+        Array.Sort(ids, StringComparer.Ordinal);
+        return $"{ids[0]}:{ids[1]}";
+    }
+
+    public void UpdateGroupTitle(string title, DateTimeOffset updatedAt)
+    {
+        if (Type != ConversationType.Group)
+            throw new DomainException("Only group conversations can change title.");
+
+        Title = NormalizeGroupTitle(title);
+        UpdatedAt = updatedAt.ToUniversalTime();
+    }
+
     public Guid Id { get; private set; }
     public ConversationType Type { get; private set; }
     public string? Title { get; private set; }
+    public string? DirectKey { get; private set; }
     public Guid CreatedByUserId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public DateTimeOffset? LastMessageAt { get; private set; }
+
+    private static string NormalizeGroupTitle(string? title)
+    {
+        var normalized = title?.Trim();
+        if (string.IsNullOrWhiteSpace(normalized))
+            throw new DomainException("Group conversations require a title.");
+        if (normalized.Length > MaxTitleLength)
+            throw new DomainException($"Conversation title cannot exceed {MaxTitleLength} characters.");
+        return normalized;
+    }
 }

@@ -1,0 +1,71 @@
+@apiBaseUrl = http://localhost:5157
+@accessToken = replace-with-access-token
+@conversationId = 00000000-0000-0000-0000-000000000000
+@otherUserId = 00000000-0000-0000-0000-000000000001
+@memberUserId = 00000000-0000-0000-0000-000000000002
+
+### Search active users
+GET {{apiBaseUrl}}/api/users/search?query=chat&limit=20
+Authorization: Bearer {{accessToken}}
+
+### Create or get a direct conversation
+POST {{apiBaseUrl}}/api/conversations/direct
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "otherUserId": "{{otherUserId}}"
+}
+
+### Create a group
+POST {{apiBaseUrl}}/api/conversations/groups
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Project team",
+  "memberUserIds": ["{{memberUserId}}"]
+}
+
+### List my active conversations
+GET {{apiBaseUrl}}/api/conversations
+Authorization: Bearer {{accessToken}}
+
+### Get conversation detail
+GET {{apiBaseUrl}}/api/conversations/{{conversationId}}
+Authorization: Bearer {{accessToken}}
+
+### Update group title (owner only)
+PATCH {{apiBaseUrl}}/api/conversations/{{conversationId}}/title
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Renamed project team"
+}
+
+### Add or rejoin a group member (owner only)
+POST {{apiBaseUrl}}/api/conversations/{{conversationId}}/members
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "userId": "{{memberUserId}}"
+}
+
+### Remove a group member (owner only)
+DELETE {{apiBaseUrl}}/api/conversations/{{conversationId}}/members/{{memberUserId}}
+Authorization: Bearer {{accessToken}}
+
+### Transfer group ownership (owner only)
+POST {{apiBaseUrl}}/api/conversations/{{conversationId}}/transfer-ownership
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "newOwnerUserId": "{{memberUserId}}"
+}
+
+### Leave a group (non-owner active member)
+POST {{apiBaseUrl}}/api/conversations/{{conversationId}}/leave
+Authorization: Bearer {{accessToken}}
