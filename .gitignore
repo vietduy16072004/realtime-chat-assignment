@@ -37,3 +37,7 @@ key.properties
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.example.json
+
+# Local application secrets
+appsettings.Local.json
+*.secrets.json
