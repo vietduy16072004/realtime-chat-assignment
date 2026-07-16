@@ -19,6 +19,12 @@ using RealtimeChat.Application.Features.Conversations.ListConversations;
 using RealtimeChat.Application.Features.Conversations.RemoveGroupMember;
 using RealtimeChat.Application.Features.Conversations.TransferGroupOwnership;
 using RealtimeChat.Application.Features.Conversations.UpdateGroupTitle;
+using RealtimeChat.Application.Features.Messages.DeleteMessage;
+using RealtimeChat.Application.Features.Messages.EditMessage;
+using RealtimeChat.Application.Features.Messages.ListMessages;
+using RealtimeChat.Application.Features.Messages.MarkMessageDelivered;
+using RealtimeChat.Application.Features.Messages.MarkMessageRead;
+using RealtimeChat.Application.Features.Messages.SendTextMessage;
 using RealtimeChat.Infrastructure;
 using RealtimeChat.Infrastructure.Authentication;
 
@@ -48,6 +54,12 @@ builder.Services.AddScoped<AddGroupMemberHandler>();
 builder.Services.AddScoped<RemoveGroupMemberHandler>();
 builder.Services.AddScoped<TransferGroupOwnershipHandler>();
 builder.Services.AddScoped<LeaveGroupHandler>();
+builder.Services.AddScoped<SendTextMessageHandler>();
+builder.Services.AddScoped<ListMessagesHandler>();
+builder.Services.AddScoped<EditMessageHandler>();
+builder.Services.AddScoped<DeleteMessageHandler>();
+builder.Services.AddScoped<MarkMessageDeliveredHandler>();
+builder.Services.AddScoped<MarkMessageReadHandler>();
 
 var jwtOptions = JwtOptions.FromConfiguration(builder.Configuration);
 builder.Services

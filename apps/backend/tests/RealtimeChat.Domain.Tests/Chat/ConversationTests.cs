@@ -86,4 +86,18 @@ public sealed class ConversationTests
 
         Assert.Throws<DomainException>(() => conversation.UpdateGroupTitle("Invalid", DateTimeOffset.UtcNow));
     }
+
+    [Fact]
+    public void RecordMessageCreatedAdvancesLastMessageAtWithoutMovingBackwards()
+    {
+        var conversation = new Conversation(
+            Guid.NewGuid(), ConversationType.Group, "Team", Guid.NewGuid(), DateTimeOffset.UtcNow.AddHours(-1));
+        var first = DateTimeOffset.UtcNow.AddMinutes(-2);
+        var older = first.AddMinutes(-1);
+
+        conversation.RecordMessageCreated(first);
+        conversation.RecordMessageCreated(older);
+
+        Assert.Equal(first.ToUniversalTime(), conversation.LastMessageAt);
+    }
 }

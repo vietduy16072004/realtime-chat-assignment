@@ -21,7 +21,11 @@ public sealed class MessageReceipt
 
     public void MarkDelivered(DateTimeOffset deliveredAt)
     {
-        DeliveredAt ??= deliveredAt.ToUniversalTime();
+        if (DeliveredAt.HasValue) return;
+        var normalized = deliveredAt.ToUniversalTime();
+        if (ReadAt.HasValue && normalized > ReadAt.Value)
+            throw new DomainException("Delivery time cannot follow read time.");
+        DeliveredAt = normalized;
     }
 
     public void MarkRead(DateTimeOffset readAt)

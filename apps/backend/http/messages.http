@@ -1,0 +1,58 @@
+@apiBaseUrl = http://localhost:5157
+@accessToken = replace-with-access-token
+@conversationId = 00000000-0000-0000-0000-000000000000
+@messageId = 00000000-0000-0000-0000-000000000001
+@replyMessageId = 00000000-0000-0000-0000-000000000002
+@clientMessageId = 00000000-0000-0000-0000-000000000003
+@cursor = replace-with-next-cursor
+
+### Send text message
+POST {{apiBaseUrl}}/api/conversations/{{conversationId}}/messages
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "clientMessageId": "{{clientMessageId}}",
+  "text": "Hello",
+  "replyToMessageId": null
+}
+
+### Send reply
+POST {{apiBaseUrl}}/api/conversations/{{conversationId}}/messages
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "clientMessageId": "00000000-0000-0000-0000-000000000004",
+  "text": "Reply text",
+  "replyToMessageId": "{{replyMessageId}}"
+}
+
+### Latest message page
+GET {{apiBaseUrl}}/api/conversations/{{conversationId}}/messages?limit=50
+Authorization: Bearer {{accessToken}}
+
+### Older message page using opaque cursor
+GET {{apiBaseUrl}}/api/conversations/{{conversationId}}/messages?cursor={{cursor}}&limit=50
+Authorization: Bearer {{accessToken}}
+
+### Edit own text message
+PATCH {{apiBaseUrl}}/api/conversations/{{conversationId}}/messages/{{messageId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "text": "Edited content"
+}
+
+### Soft-delete own message
+DELETE {{apiBaseUrl}}/api/conversations/{{conversationId}}/messages/{{messageId}}
+Authorization: Bearer {{accessToken}}
+
+### Mark delivered as recipient
+POST {{apiBaseUrl}}/api/conversations/{{conversationId}}/messages/{{messageId}}/delivered
+Authorization: Bearer {{accessToken}}
+
+### Mark read as recipient
+POST {{apiBaseUrl}}/api/conversations/{{conversationId}}/messages/{{messageId}}/read
+Authorization: Bearer {{accessToken}}

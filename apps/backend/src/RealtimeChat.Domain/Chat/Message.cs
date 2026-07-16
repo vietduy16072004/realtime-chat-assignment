@@ -20,6 +20,7 @@ public sealed class Message
         if (id == Guid.Empty || conversationId == Guid.Empty || senderId == Guid.Empty)
             throw new DomainException("Message, conversation, and sender ids are required.");
         if (clientMessageId == Guid.Empty) throw new DomainException("Client message id is required.");
+        if (replyToMessageId == Guid.Empty) throw new DomainException("Reply message id is invalid.");
 
         Id = id;
         ConversationId = conversationId;
@@ -59,11 +60,21 @@ public sealed class Message
         DeletedAt = deletedAt.ToUniversalTime();
     }
 
+    public static string NormalizeTextContent(string? text)
+    {
+        var normalized = text?.Trim();
+        if (string.IsNullOrWhiteSpace(normalized))
+            throw new DomainException("Text messages require content.");
+        if (normalized.Length > MaxTextLength)
+            throw new DomainException($"Message text cannot exceed {MaxTextLength} characters.");
+        return normalized;
+    }
+
     private static string? NormalizeText(MessageType type, string? text)
     {
+        if (type == MessageType.Text) return NormalizeTextContent(text);
+
         var normalized = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
-        if (type == MessageType.Text && normalized is null)
-            throw new DomainException("Text messages require content.");
         if (normalized?.Length > MaxTextLength)
             throw new DomainException($"Message text cannot exceed {MaxTextLength} characters.");
         return normalized;

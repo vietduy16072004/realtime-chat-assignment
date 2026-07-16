@@ -7,4 +7,6 @@ public sealed record ConversationSummaryResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset? LastMessageAt,
     string CurrentUserRole,
-    IReadOnlyList<ConversationMemberResponse> ActiveMembers);
+    IReadOnlyList<ConversationMemberResponse> ActiveMembers,
+    ConversationLastMessageResponse? LastMessage,
+    int UnreadCount);

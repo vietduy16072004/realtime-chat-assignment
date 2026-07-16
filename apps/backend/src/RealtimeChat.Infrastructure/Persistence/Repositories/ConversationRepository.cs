@@ -88,6 +88,44 @@ public sealed class ConversationRepository(RealtimeChatDbContext dbContext) : IC
                 membership.JoinedAt,
             }).ToListAsync(cancellationToken);
 
+        var latestMessageIds = dbContext.Messages.AsNoTracking()
+            .Where(x => conversationIds.Contains(x.ConversationId))
+            .GroupBy(x => x.ConversationId)
+            .Select(group => group
+                .OrderByDescending(x => x.CreatedAt)
+                .ThenByDescending(x => x.Id)
+                .Select(x => x.Id)
+                .First());
+        var lastMessages = await (
+            from message in dbContext.Messages.AsNoTracking()
+            join sender in dbContext.Users.AsNoTracking() on message.SenderId equals sender.Id
+            where latestMessageIds.Contains(message.Id)
+            select new
+            {
+                message.ConversationId,
+                Value = new ConversationLastMessageReadModel(
+                    message.Id,
+                    message.SenderId,
+                    sender.Username,
+                    message.Type,
+                    message.DeletedAt != null ? null : message.Text,
+                    message.CreatedAt,
+                    message.DeletedAt != null),
+            }).ToListAsync(cancellationToken);
+
+        var unreadCounts = await dbContext.Messages.AsNoTracking()
+            .Where(message =>
+                conversationIds.Contains(message.ConversationId)
+                && message.SenderId != currentUserId
+                && message.DeletedAt == null
+                && !dbContext.MessageReceipts.Any(receipt =>
+                    receipt.MessageId == message.Id
+                    && receipt.UserId == currentUserId
+                    && receipt.ReadAt != null))
+            .GroupBy(message => message.ConversationId)
+            .Select(group => new { ConversationId = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(x => x.ConversationId, x => x.Count, cancellationToken);
+
         return conversations.Select(conversation =>
         {
             var conversationMembers = members
@@ -96,6 +134,7 @@ public sealed class ConversationRepository(RealtimeChatDbContext dbContext) : IC
                     x.UserId, x.Username, x.Email, x.Role, x.JoinedAt))
                 .ToArray();
             var currentRole = conversationMembers.Single(x => x.UserId == currentUserId).Role;
+            var lastMessage = lastMessages.SingleOrDefault(x => x.ConversationId == conversation.Id)?.Value;
             return new ConversationReadModel(
                 conversation.Id,
                 conversation.Type,
@@ -103,7 +142,9 @@ public sealed class ConversationRepository(RealtimeChatDbContext dbContext) : IC
                 conversation.CreatedAt,
                 conversation.LastMessageAt,
                 currentRole,
-                conversationMembers);
+                conversationMembers,
+                lastMessage,
+                unreadCounts.GetValueOrDefault(conversation.Id));
         }).ToArray();
     }
 }
