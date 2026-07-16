@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using RealtimeChat.Api.Authentication;
@@ -33,6 +34,12 @@ using RealtimeChat.Application.Features.Media.GetImageContent;
 using RealtimeChat.Application.Features.Media.DeleteMediaAsset;
 using RealtimeChat.Infrastructure;
 using RealtimeChat.Infrastructure.Authentication;
+using RealtimeChat.Api.Configuration;
+using RealtimeChat.Application.Features.Integration.ListConversations;
+using RealtimeChat.Application.Features.Integration.GetConversation;
+using RealtimeChat.Application.Features.Integration.ListMessages;
+using RealtimeChat.Application.Features.Integration.JoinGroup;
+using RealtimeChat.Application.Features.Integration.SendMessage;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -40,6 +47,14 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddSignalR();
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(options => options.AddPolicy(CorsPolicyNames.Frontend, policy =>
+{
+    if (allowedOrigins.Length > 0) policy.WithOrigins(allowedOrigins);
+    policy.WithHeaders("Authorization", "Content-Type")
+        .WithMethods("GET", "POST", "PATCH", "DELETE", "OPTIONS")
+        .AllowCredentials();
+}));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
@@ -71,8 +86,15 @@ builder.Services.AddScoped<MarkMessageReadHandler>();
 builder.Services.AddScoped<UploadImageHandler>();
 builder.Services.AddScoped<GetImageContentHandler>();
 builder.Services.AddScoped<DeleteMediaAssetHandler>();
+builder.Services.AddScoped<ListIntegrationConversationsHandler>();
+builder.Services.AddScoped<GetIntegrationConversationHandler>();
+builder.Services.AddScoped<ListIntegrationConversationMessagesHandler>();
+builder.Services.AddScoped<ListIntegrationSystemMessagesHandler>();
+builder.Services.AddScoped<IntegrationJoinGroupHandler>();
+builder.Services.AddScoped<IntegrationSendMessageHandler>();
 builder.Services.AddSingleton<IRealtimeConnectionTracker, RealtimeConnectionTracker>();
 builder.Services.AddSingleton<IRealtimeEventPublisher, SignalRRealtimeEventPublisher>();
+builder.Services.AddSingleton<IIntegrationApiKeyValidator, IntegrationApiKeyValidator>();
 
 var jwtOptions = JwtOptions.FromConfiguration(builder.Configuration);
 builder.Services
@@ -105,7 +127,9 @@ builder.Services
             RequireSignedTokens = true,
             ClockSkew = TimeSpan.FromMinutes(1),
         };
-    });
+    })
+    .AddScheme<AuthenticationSchemeOptions, IntegrationApiKeyAuthenticationHandler>(
+        IntegrationAuthenticationDefaults.Scheme, _ => { });
 builder.Services.AddAuthorization();
 builder.Services.AddInfrastructure(builder.Configuration);
 
@@ -120,6 +144,7 @@ if (app.Environment.IsDevelopment())
 app.UseExceptionHandler();
 
 app.UseHttpsRedirection();
+app.UseCors(CorsPolicyNames.Frontend);
 app.UseAuthentication();
 app.UseAuthorization();
 

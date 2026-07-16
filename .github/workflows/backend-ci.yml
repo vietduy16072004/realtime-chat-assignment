@@ -1,0 +1,32 @@
+name: Backend CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET from global.json
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore RealtimeChat.sln
+
+      - name: Build
+        run: dotnet build RealtimeChat.sln --no-restore --configuration Release --warnaserror
+
+      - name: Test
+        run: dotnet test RealtimeChat.sln --no-build --configuration Release --verbosity normal

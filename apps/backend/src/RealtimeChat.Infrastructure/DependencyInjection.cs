@@ -9,6 +9,8 @@ using RealtimeChat.Infrastructure.Persistence;
 using RealtimeChat.Infrastructure.Persistence.Repositories;
 using RealtimeChat.Application.Abstractions.Media;
 using RealtimeChat.Infrastructure.Media;
+using RealtimeChat.Application.Abstractions.Health;
+using RealtimeChat.Infrastructure.Health;
 
 namespace RealtimeChat.Infrastructure;
 
@@ -42,8 +44,10 @@ public static class DependencyInjection
         services.AddScoped<IMessageRepository, MessageRepository>();
         services.AddScoped<IMessageReceiptRepository, MessageReceiptRepository>();
         services.AddScoped<IMediaAssetRepository, MediaAssetRepository>();
+        services.AddScoped<IIntegrationRepository, IntegrationRepository>();
         services.AddScoped<IRealtimeAudienceRepository, RealtimeAudienceRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IBackendReadinessProbe, BackendReadinessProbe>();
         services.AddSingleton<IImageProcessor, ImageSharpImageProcessor>();
         services.AddSingleton(_ => MediaStorageOptions.FromConfiguration(configuration));
         services.AddSingleton<IMediaObjectStorage, MinioMediaObjectStorage>();
