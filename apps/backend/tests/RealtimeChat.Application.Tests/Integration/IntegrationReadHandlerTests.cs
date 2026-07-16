@@ -30,8 +30,10 @@ public sealed class IntegrationReadHandlerTests
 
         await handler.HandleAsync(first.NextCursor, 100, since, CancellationToken.None);
         Assert.Equal(id, repository.ReceivedConversationCursor?.Id);
+        var explicitNonUtc = new DateTimeOffset(
+            2026, 7, 16, 12, 0, 0, TimeSpan.FromHours(7));
         await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(
-            null, 100, DateTimeOffset.Now, CancellationToken.None));
+            null, 100, explicitNonUtc, CancellationToken.None));
         await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(
             null, 201, null, CancellationToken.None));
     }
