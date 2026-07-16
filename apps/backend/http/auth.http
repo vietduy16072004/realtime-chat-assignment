@@ -1,0 +1,38 @@
+### Register (local-only sample password)
+POST {{apiBaseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "local.user@example.test",
+  "username": "local-user",
+  "password": "LocalTest123"
+}
+
+### Login
+POST {{apiBaseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "login": "local.user@example.test",
+  "password": "LocalTest123"
+}
+
+### Refresh
+POST {{apiBaseUrl}}/api/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Logout
+POST {{apiBaseUrl}}/api/auth/logout
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Current user
+GET {{apiBaseUrl}}/api/auth/me
+Authorization: Bearer {{accessToken}}

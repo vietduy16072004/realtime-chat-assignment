@@ -1,7 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using RealtimeChat.Application.Abstractions.Authentication;
+using RealtimeChat.Application.Abstractions.Persistence;
+using RealtimeChat.Infrastructure.Authentication;
 using RealtimeChat.Infrastructure.Persistence;
+using RealtimeChat.Infrastructure.Persistence.Repositories;
 
 namespace RealtimeChat.Infrastructure;
 
@@ -11,6 +15,7 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        var jwtOptions = JwtOptions.FromConfiguration(configuration);
         var connectionString = configuration.GetConnectionString("RealtimeChat");
         if (string.IsNullOrWhiteSpace(connectionString))
         {
@@ -23,6 +28,14 @@ public static class DependencyInjection
             options.UseNpgsql(
                 connectionString,
                 npgsql => npgsql.MigrationsAssembly(typeof(RealtimeChatDbContext).Assembly.FullName)));
+
+        services.AddSingleton(jwtOptions);
+        services.AddSingleton<IPasswordHashingService, IdentityPasswordHashingService>();
+        services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddSingleton<IRefreshTokenService, RefreshTokenService>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         return services;
     }

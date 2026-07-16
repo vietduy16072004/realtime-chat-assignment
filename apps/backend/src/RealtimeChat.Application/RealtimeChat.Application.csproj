@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\RealtimeChat.Contracts\RealtimeChat.Contracts.csproj" />
     <ProjectReference Include="..\RealtimeChat.Domain\RealtimeChat.Domain.csproj" />
   </ItemGroup>
 

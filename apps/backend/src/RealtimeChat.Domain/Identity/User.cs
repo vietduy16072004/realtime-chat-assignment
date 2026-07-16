@@ -31,6 +31,18 @@ public sealed class User
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    public void UpdatePasswordHash(string passwordHash, DateTimeOffset updatedAt)
+    {
+        PasswordHash = NormalizeRequired(passwordHash, "Password hash");
+        UpdatedAt = updatedAt.ToUniversalTime();
+    }
+
+    public void Disable(DateTimeOffset updatedAt)
+    {
+        Status = UserStatus.Disabled;
+        UpdatedAt = updatedAt.ToUniversalTime();
+    }
+
     private static string NormalizeRequired(string? value, string fieldName)
     {
         var normalized = value?.Trim();
