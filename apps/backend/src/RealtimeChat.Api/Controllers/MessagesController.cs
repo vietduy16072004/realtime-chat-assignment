@@ -6,6 +6,7 @@ using RealtimeChat.Application.Features.Messages.ListMessages;
 using RealtimeChat.Application.Features.Messages.MarkMessageDelivered;
 using RealtimeChat.Application.Features.Messages.MarkMessageRead;
 using RealtimeChat.Application.Features.Messages.SendTextMessage;
+using RealtimeChat.Application.Features.Messages.SendImageMessage;
 using RealtimeChat.Contracts.Messages;
 
 namespace RealtimeChat.Api.Controllers;
@@ -19,7 +20,8 @@ public sealed class MessagesController(
     EditMessageHandler edit,
     DeleteMessageHandler delete,
     MarkMessageDeliveredHandler markDelivered,
-    MarkMessageReadHandler markRead) : ControllerBase
+    MarkMessageReadHandler markRead,
+    SendImageMessageHandler sendImage) : ControllerBase
 {
     [HttpPost]
     public async Task<ActionResult<MessageResponse>> Send(
@@ -34,6 +36,23 @@ public sealed class MessagesController(
                 request.Text,
                 request.ReplyToMessageId),
             cancellationToken);
+        return result.WasCreated
+            ? CreatedAtAction(nameof(List), new { conversationId }, result.Message)
+            : Ok(result.Message);
+    }
+
+    [HttpPost("image")]
+    public async Task<ActionResult<MessageResponse>> SendImage(
+        Guid conversationId,
+        SendImageMessageRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await sendImage.HandleAsync(new SendImageMessageCommand(
+            conversationId,
+            request.ClientMessageId,
+            request.MediaAssetId,
+            request.Caption,
+            request.ReplyToMessageId), cancellationToken);
         return result.WasCreated
             ? CreatedAtAction(nameof(List), new { conversationId }, result.Message)
             : Ok(result.Message);

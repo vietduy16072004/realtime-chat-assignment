@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 infra/n8n/.env
+infra/media/.env
 
 # Visual Studio
 .vs/

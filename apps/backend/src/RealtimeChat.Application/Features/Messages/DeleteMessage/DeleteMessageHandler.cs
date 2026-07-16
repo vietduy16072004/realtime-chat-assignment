@@ -5,6 +5,9 @@ using RealtimeChat.Application.Common.Exceptions;
 using RealtimeChat.Domain.Common;
 using RealtimeChat.Contracts.Realtime;
 using RealtimeChat.Application.Features.Realtime;
+using RealtimeChat.Application.Abstractions.Media;
+using RealtimeChat.Domain.Chat;
+using RealtimeChat.Domain.Media;
 
 namespace RealtimeChat.Application.Features.Messages.DeleteMessage;
 
@@ -14,7 +17,10 @@ public sealed class DeleteMessageHandler(
     IMessageRepository messages,
     IUnitOfWork unitOfWork,
     IRealtimeEventPublisher? realtimePublisher = null,
-    IRealtimeAudienceRepository? realtimeAudience = null)
+    IRealtimeAudienceRepository? realtimeAudience = null,
+    IMediaAssetRepository? mediaAssets = null,
+    IMediaObjectStorage? objectStorage = null,
+    IMediaCleanupReporter? cleanupReporter = null)
 {
     public async Task HandleAsync(
         Guid conversationId,
@@ -31,15 +37,29 @@ public sealed class DeleteMessageHandler(
         if (message.SenderId != userId)
             throw new ForbiddenException("Only the sender can delete a message.");
         if (message.DeletedAt.HasValue) return;
+        MediaAsset? mediaAsset = null;
+        if (message.Type == MessageType.Image && message.MediaAssetId.HasValue && mediaAssets is not null)
+            mediaAsset = await mediaAssets.GetTrackedAsync(message.MediaAssetId.Value, cancellationToken);
         try
         {
-            message.SoftDelete(DateTimeOffset.UtcNow);
+            var deletedAt = DateTimeOffset.UtcNow;
+            message.SoftDelete(deletedAt);
+            mediaAsset?.SoftDelete(deletedAt);
         }
         catch (DomainException exception)
         {
             throw new ValidationException(exception.Message);
         }
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        if (mediaAsset is not null && objectStorage is not null)
+        {
+            try { await objectStorage.DeleteAsync(mediaAsset.ObjectKey, CancellationToken.None); }
+            catch (Exception exception)
+            {
+                cleanupReporter?.ReportFailure(
+                    mediaAsset.Id, "image-message-delete", exception.GetType().Name);
+            }
+        }
         await RealtimePublish.BestEffortAsync(async () =>
         {
             var response = await MessageSupport.GetResponseAsync(messages, messageId, cancellationToken);

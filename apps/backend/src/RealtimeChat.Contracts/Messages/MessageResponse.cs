@@ -12,4 +12,7 @@ public sealed record MessageResponse(
     DateTimeOffset? EditedAt,
     DateTimeOffset? DeletedAt,
     bool IsDeleted,
-    MessageReceiptSummaryResponse ReceiptSummary);
+    MessageReceiptSummaryResponse ReceiptSummary)
+{
+    public MessageMediaResponse? Media { get; init; }
+}
