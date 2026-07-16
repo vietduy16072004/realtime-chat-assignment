@@ -10,6 +10,7 @@ internal sealed class FakeMessageRepository(FakeConversationRepository conversat
     public List<MessageReceipt> Receipts { get; } = [];
     public Queue<Message?> LookupResults { get; } = [];
     public int AddCount { get; private set; }
+    public Func<Guid, MessageMediaReadModel?>? MediaResolver { get; set; }
 
     public Task<Message?> GetBySenderAndClientMessageIdAsync(
         Guid senderId, Guid clientMessageId, CancellationToken cancellationToken)
@@ -80,7 +81,12 @@ internal sealed class FakeMessageRepository(FakeConversationRepository conversat
             message.DeletedAt,
             activeMembers.Length,
             receipts.Count(x => x.DeliveredAt.HasValue),
-            receipts.Count(x => x.ReadAt.HasValue));
+            receipts.Count(x => x.ReadAt.HasValue))
+        {
+            Media = message.MediaAssetId.HasValue && message.DeletedAt is null
+                ? MediaResolver?.Invoke(message.MediaAssetId.Value)
+                : null,
+        };
     }
 }
 

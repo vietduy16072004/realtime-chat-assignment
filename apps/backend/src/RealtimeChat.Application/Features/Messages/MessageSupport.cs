@@ -45,7 +45,7 @@ internal static class MessageSupport
     }
 
     public static MessageResponse ToResponse(MessageReadModel model) =>
-        new(
+        new MessageResponse(
             model.Id,
             model.ConversationId,
             model.ClientMessageId,
@@ -59,13 +59,26 @@ internal static class MessageSupport
                     model.ReplyTo.SenderId,
                     model.ReplyTo.SenderUsername,
                     model.ReplyTo.IsDeleted ? null : model.ReplyTo.Text,
-                    model.ReplyTo.IsDeleted),
+                    model.ReplyTo.IsDeleted)
+                { Type = model.ReplyTo.Type.ToString() },
             model.CreatedAt,
             model.EditedAt,
             model.DeletedAt,
             model.DeletedAt.HasValue,
             new MessageReceiptSummaryResponse(
-                model.RecipientCount, model.DeliveredCount, model.ReadCount));
+                model.RecipientCount, model.DeliveredCount, model.ReadCount))
+        {
+            Media = model.DeletedAt.HasValue || model.Media is null
+                ? null
+                : new MessageMediaResponse(
+                    model.Media.Id,
+                    model.Media.OriginalFileName,
+                    model.Media.ContentType,
+                    model.Media.SizeBytes,
+                    model.Media.Width,
+                    model.Media.Height,
+                    $"/api/media/images/{model.Media.Id}/content"),
+        };
 
     public static async Task<MessageResponse> GetResponseAsync(
         IMessageRepository messages,

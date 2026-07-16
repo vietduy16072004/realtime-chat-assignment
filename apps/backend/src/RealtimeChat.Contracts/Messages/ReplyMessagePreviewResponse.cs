@@ -5,4 +5,7 @@ public sealed record ReplyMessagePreviewResponse(
     Guid SenderId,
     string SenderUsername,
     string? Text,
-    bool IsDeleted);
+    bool IsDeleted)
+{
+    public string Type { get; init; } = "Text";
+}

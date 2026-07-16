@@ -1,0 +1,36 @@
+@baseUrl = http://localhost:5160
+@accessToken = replace-with-local-access-token
+@conversationId = replace-with-conversation-guid
+@mediaAssetId = replace-with-media-asset-guid
+
+### Upload a local JPEG or PNG (replace the file path)
+POST {{baseUrl}}/api/media/images
+Authorization: Bearer {{accessToken}}
+Content-Type: multipart/form-data; boundary=MediaBoundary
+
+--MediaBoundary
+Content-Disposition: form-data; name="file"; filename="sample.png"
+Content-Type: image/png
+
+< ./sample.png
+--MediaBoundary--
+
+### Send an image message
+POST {{baseUrl}}/api/conversations/{{conversationId}}/messages/image
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "clientMessageId": "{{$guid}}",
+  "mediaAssetId": "{{mediaAssetId}}",
+  "caption": "Optional caption",
+  "replyToMessageId": null
+}
+
+### Download through the authorized API
+GET {{baseUrl}}/api/media/images/{{mediaAssetId}}/content
+Authorization: Bearer {{accessToken}}
+
+### Delete an unattached asset
+DELETE {{baseUrl}}/api/media/images/{{mediaAssetId}}
+Authorization: Bearer {{accessToken}}

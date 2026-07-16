@@ -61,6 +61,9 @@ public sealed class MessageRepository(RealtimeChatDbContext dbContext) : IMessag
     private IQueryable<MessageReadModel> BuildReadQuery(IQueryable<Message> source) =>
         from message in source
         join sender in dbContext.Users.AsNoTracking() on message.SenderId equals sender.Id
+        from media in dbContext.MediaAssets.AsNoTracking()
+            .Where(x => message.MediaAssetId != null && x.Id == message.MediaAssetId)
+            .DefaultIfEmpty()
         from reply in dbContext.Messages.AsNoTracking()
             .Where(x => message.ReplyToMessageId != null && x.Id == message.ReplyToMessageId)
             .DefaultIfEmpty()
@@ -83,7 +86,8 @@ public sealed class MessageRepository(RealtimeChatDbContext dbContext) : IMessag
                     reply.SenderId,
                     replySender!.Username,
                     reply.DeletedAt != null ? null : reply.Text,
-                    reply.DeletedAt != null),
+                    reply.DeletedAt != null)
+                { Type = reply.Type },
             message.CreatedAt,
             message.EditedAt,
             message.DeletedAt,
@@ -106,5 +110,16 @@ public sealed class MessageRepository(RealtimeChatDbContext dbContext) : IMessag
                 && dbContext.ConversationMembers.Any(member =>
                     member.ConversationId == message.ConversationId
                     && member.UserId == receipt.UserId
-                    && member.LeftAt == null)));
+                    && member.LeftAt == null)))
+        {
+            Media = message.DeletedAt != null || media == null || media.DeletedAt != null
+                ? null
+                : new MessageMediaReadModel(
+                    media.Id,
+                    media.OriginalFileName,
+                    media.ContentType,
+                    media.SizeBytes,
+                    media.Width,
+                    media.Height),
+        };
 }

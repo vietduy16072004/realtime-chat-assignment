@@ -15,12 +15,18 @@ public sealed class Message
         MessageType type,
         string? text,
         Guid? replyToMessageId,
-        DateTimeOffset createdAt)
+        DateTimeOffset createdAt,
+        Guid? mediaAssetId = null)
     {
         if (id == Guid.Empty || conversationId == Guid.Empty || senderId == Guid.Empty)
             throw new DomainException("Message, conversation, and sender ids are required.");
         if (clientMessageId == Guid.Empty) throw new DomainException("Client message id is required.");
         if (replyToMessageId == Guid.Empty) throw new DomainException("Reply message id is invalid.");
+        if (mediaAssetId == Guid.Empty) throw new DomainException("Media asset id is invalid.");
+        if (type != MessageType.Image && mediaAssetId.HasValue)
+            throw new DomainException("Only image messages can contain media.");
+        if (type == MessageType.Image && !mediaAssetId.HasValue)
+            throw new DomainException("Image messages require a media asset.");
 
         Id = id;
         ConversationId = conversationId;
@@ -29,6 +35,7 @@ public sealed class Message
         Type = type;
         Text = NormalizeText(type, text);
         ReplyToMessageId = replyToMessageId;
+        MediaAssetId = mediaAssetId;
         CreatedAt = createdAt.ToUniversalTime();
     }
 
@@ -39,6 +46,7 @@ public sealed class Message
     public MessageType Type { get; private set; }
     public string? Text { get; private set; }
     public Guid? ReplyToMessageId { get; private set; }
+    public Guid? MediaAssetId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? EditedAt { get; private set; }
     public DateTimeOffset? DeletedAt { get; private set; }

@@ -44,6 +44,16 @@ public sealed class UnitOfWork(RealtimeChatDbContext dbContext) : IUnitOfWork
             DetachAddedEntries();
             throw new DuplicateReceiptRaceException();
         }
+        catch (DbUpdateException exception)
+            when (exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "ux_messages_media_asset_id",
+            })
+        {
+            DetachAddedEntries();
+            throw new DuplicateMediaAttachmentRaceException();
+        }
     }
 
     private void DetachAddedEntries()

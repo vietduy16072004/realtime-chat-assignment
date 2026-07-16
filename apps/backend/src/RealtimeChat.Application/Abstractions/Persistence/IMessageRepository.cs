@@ -9,7 +9,18 @@ public sealed record ReplyMessageReadModel(
     Guid SenderId,
     string SenderUsername,
     string? Text,
-    bool IsDeleted);
+    bool IsDeleted)
+{
+    public MessageType Type { get; init; } = MessageType.Text;
+}
+
+public sealed record MessageMediaReadModel(
+    Guid Id,
+    string OriginalFileName,
+    string ContentType,
+    long SizeBytes,
+    int Width,
+    int Height);
 
 public sealed record MessageReadModel(
     Guid Id,
@@ -26,7 +37,10 @@ public sealed record MessageReadModel(
     DateTimeOffset? DeletedAt,
     int RecipientCount,
     int DeliveredCount,
-    int ReadCount);
+    int ReadCount)
+{
+    public MessageMediaReadModel? Media { get; init; }
+}
 
 public sealed record MessagePageReadModel(IReadOnlyList<MessageReadModel> Items, bool HasMore);
 

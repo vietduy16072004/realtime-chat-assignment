@@ -27,6 +27,10 @@ using RealtimeChat.Application.Features.Messages.ListMessages;
 using RealtimeChat.Application.Features.Messages.MarkMessageDelivered;
 using RealtimeChat.Application.Features.Messages.MarkMessageRead;
 using RealtimeChat.Application.Features.Messages.SendTextMessage;
+using RealtimeChat.Application.Features.Messages.SendImageMessage;
+using RealtimeChat.Application.Features.Media.UploadImage;
+using RealtimeChat.Application.Features.Media.GetImageContent;
+using RealtimeChat.Application.Features.Media.DeleteMediaAsset;
 using RealtimeChat.Infrastructure;
 using RealtimeChat.Infrastructure.Authentication;
 
@@ -58,11 +62,15 @@ builder.Services.AddScoped<RemoveGroupMemberHandler>();
 builder.Services.AddScoped<TransferGroupOwnershipHandler>();
 builder.Services.AddScoped<LeaveGroupHandler>();
 builder.Services.AddScoped<SendTextMessageHandler>();
+builder.Services.AddScoped<SendImageMessageHandler>();
 builder.Services.AddScoped<ListMessagesHandler>();
 builder.Services.AddScoped<EditMessageHandler>();
 builder.Services.AddScoped<DeleteMessageHandler>();
 builder.Services.AddScoped<MarkMessageDeliveredHandler>();
 builder.Services.AddScoped<MarkMessageReadHandler>();
+builder.Services.AddScoped<UploadImageHandler>();
+builder.Services.AddScoped<GetImageContentHandler>();
+builder.Services.AddScoped<DeleteMediaAssetHandler>();
 builder.Services.AddSingleton<IRealtimeConnectionTracker, RealtimeConnectionTracker>();
 builder.Services.AddSingleton<IRealtimeEventPublisher, SignalRRealtimeEventPublisher>();
 
