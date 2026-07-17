@@ -2,8 +2,9 @@ import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 
 import { APP_CONFIG } from '../config/app-config';
-import { isUrlWithinBase } from '../config/url-utils';
+import { isNormalApiUrl } from '../config/url-utils';
 import { AccessTokenStore } from './access-token.store';
+import { AUTH_MANAGED_REQUEST, SKIP_ACCESS_TOKEN } from './auth-http-context';
 
 export const authTokenInterceptor: HttpInterceptorFn = (request, next) => {
   const config = inject(APP_CONFIG);
@@ -11,8 +12,9 @@ export const authTokenInterceptor: HttpInterceptorFn = (request, next) => {
 
   if (
     request.headers.has('Authorization') ||
+    request.context.get(SKIP_ACCESS_TOKEN) ||
     !token ||
-    !isUrlWithinBase(request.url, config.apiBaseUrl)
+    !isNormalApiUrl(request.url, config.apiBaseUrl)
   ) {
     return next(request);
   }
@@ -20,6 +22,7 @@ export const authTokenInterceptor: HttpInterceptorFn = (request, next) => {
   return next(
     request.clone({
       setHeaders: { Authorization: `Bearer ${token}` },
+      context: request.context.set(AUTH_MANAGED_REQUEST, true),
     }),
   );
 };
