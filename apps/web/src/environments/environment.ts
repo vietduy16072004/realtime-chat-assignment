@@ -1,5 +1,7 @@
-export const environment = {
+import { AppConfig } from '../app/core/config/app-config';
+
+export const environment: AppConfig = {
   production: true,
-  apiBaseUrl: '',
-  signalRHubUrl: '',
+  apiBaseUrl: '/api',
+  signalRHubUrl: '/hubs/chat',
 };
