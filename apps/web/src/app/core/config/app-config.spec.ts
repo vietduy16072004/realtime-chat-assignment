@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { APP_CONFIG, provideAppConfig } from './app-config';
 import { ApiUrlBuilder } from '../http/api-url-builder';
-import { isUrlWithinBase, joinUrl, normalizeBaseUrl } from './url-utils';
+import { isNormalApiUrl, isUrlWithinBase, joinUrl, normalizeBaseUrl } from './url-utils';
 
 describe('application configuration', () => {
   it('provides a normalized typed configuration', () => {
@@ -47,5 +47,24 @@ describe('application configuration', () => {
     expect(isUrlWithinBase('/api/health', '/api')).toBe(true);
     expect(isUrlWithinBase('https://example.test/api/health', '/api')).toBe(false);
     expect(isUrlWithinBase('//example.test/api/health', '/api')).toBe(false);
+  });
+
+  it('excludes the canonical Integration API path while retaining normal API routes', () => {
+    for (const requestUrl of [
+      'http://localhost:5157/api/integration',
+      'http://localhost:5157/api/integration/conversations',
+      'http://localhost:5157/api/%69ntegration/conversations',
+      'http://localhost:5157/api/Integration/conversations',
+    ]) {
+      expect(isNormalApiUrl(requestUrl, 'http://localhost:5157/api')).toBe(false);
+    }
+
+    for (const requestUrl of ['/api/integration', '/api/integration/conversations']) {
+      expect(isNormalApiUrl(requestUrl, '/api')).toBe(false);
+    }
+
+    for (const requestUrl of ['/api/auth/me', '/api/conversations', '/api/media/images']) {
+      expect(isNormalApiUrl(requestUrl, '/api')).toBe(true);
+    }
   });
 });

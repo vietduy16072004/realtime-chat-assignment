@@ -20,6 +20,21 @@ export function joinUrl(baseUrl: string, path: string): string {
 }
 
 export function isUrlWithinBase(requestUrl: string, baseUrl: string): boolean {
+  return isUrlWithinBasePath(requestUrl, baseUrl, false);
+}
+
+export function isNormalApiUrl(requestUrl: string, apiBaseUrl: string): boolean {
+  return (
+    isUrlWithinBase(requestUrl, apiBaseUrl) &&
+    !isUrlWithinBasePath(requestUrl, joinUrl(apiBaseUrl, 'integration'), true)
+  );
+}
+
+function isUrlWithinBasePath(
+  requestUrl: string,
+  baseUrl: string,
+  ignorePathCase: boolean,
+): boolean {
   try {
     const normalizedBase = normalizeBaseUrl(baseUrl);
     const absoluteBase = parseAbsoluteUrl(normalizedBase);
@@ -35,7 +50,10 @@ export function isUrlWithinBase(requestUrl: string, baseUrl: string): boolean {
 
     const parsedBase = absoluteBase ?? new URL(normalizedBase, relativeOrigin);
     const parsedRequest = absoluteRequest ?? new URL(requestUrl, relativeOrigin);
-    const basePath = parsedBase.pathname.replace(trailingSlashes, '') || '/';
+    const rawBasePath = canonicalPath(parsedBase.pathname).replace(trailingSlashes, '') || '/';
+    const rawRequestPath = canonicalPath(parsedRequest.pathname);
+    const basePath = ignorePathCase ? rawBasePath.toLowerCase() : rawBasePath;
+    const requestPath = ignorePathCase ? rawRequestPath.toLowerCase() : rawRequestPath;
 
     if (parsedRequest.username || parsedRequest.password) {
       return false;
@@ -46,8 +64,8 @@ export function isUrlWithinBase(requestUrl: string, baseUrl: string): boolean {
     }
 
     return (
-      parsedRequest.pathname === basePath ||
-      (basePath !== '/' && parsedRequest.pathname.startsWith(`${basePath}/`))
+      requestPath === basePath ||
+      (basePath !== '/' && requestPath.startsWith(`${basePath}/`))
     );
   } catch {
     return false;
@@ -60,4 +78,8 @@ function parseAbsoluteUrl(value: string): URL | undefined {
   } catch {
     return undefined;
   }
+}
+
+function canonicalPath(pathname: string): string {
+  return decodeURIComponent(pathname);
 }

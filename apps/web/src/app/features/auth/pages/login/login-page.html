@@ -1,0 +1,45 @@
+<section class="auth-card" aria-labelledby="login-title">
+  <p class="auth-card__eyebrow">Welcome back</p>
+  <h1 id="login-title">Sign in</h1>
+  <p class="auth-card__intro">Use your email address or username to continue.</p>
+
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="field">
+      <label for="login">Email or username</label>
+      <input
+        id="login"
+        type="text"
+        formControlName="login"
+        autocomplete="username"
+        [attr.aria-invalid]="form.controls.login.invalid && form.controls.login.touched"
+      />
+      @if (form.controls.login.invalid && form.controls.login.touched) {
+        <p class="field__error">Enter your email address or username.</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="password">Password</label>
+      <input
+        id="password"
+        type="password"
+        formControlName="password"
+        autocomplete="current-password"
+        [attr.aria-invalid]="form.controls.password.invalid && form.controls.password.touched"
+      />
+      @if (form.controls.password.invalid && form.controls.password.touched) {
+        <p class="field__error">Enter your password.</p>
+      }
+    </div>
+
+    @if (auth.operationError(); as error) {
+      <p class="auth-card__error" role="alert" aria-live="polite">{{ error.message }}</p>
+    }
+
+    <button type="submit" [disabled]="form.invalid || auth.isBusy()">
+      {{ auth.isBusy() ? 'Signing in…' : 'Sign in' }}
+    </button>
+  </form>
+
+  <p class="auth-card__switch">New to Realtime Chat? <a routerLink="/auth/register">Create an account</a></p>
+</section>
