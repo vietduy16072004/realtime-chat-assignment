@@ -25,10 +25,21 @@ import {
 import { ConversationList } from '../../ui/conversation-list/conversation-list';
 import { ConversationSelection } from '../../ui/conversation-selection/conversation-selection';
 import { DirectChatSearch } from '../../ui/direct-chat-search/direct-chat-search';
+import {
+  GroupConversationComposer,
+  GroupConversationFormValue,
+} from '../../ui/group-conversation-composer/group-conversation-composer';
+
+type ConversationComposerMode = 'none' | 'direct' | 'group';
 
 @Component({
   selector: 'app-conversation-workspace-page',
-  imports: [ConversationList, ConversationSelection, DirectChatSearch],
+  imports: [
+    ConversationList,
+    ConversationSelection,
+    DirectChatSearch,
+    GroupConversationComposer,
+  ],
   templateUrl: './conversation-workspace-page.html',
   styleUrl: './conversation-workspace-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,7 +53,9 @@ export class ConversationWorkspacePage implements OnInit {
   readonly auth = inject(AuthFacade);
   readonly conversationState = inject(ConversationsFacade);
   readonly currentUserId = computed(() => this.auth.currentUser()?.id ?? null);
-  readonly directChatSearchOpen = signal(false);
+  readonly composerMode = signal<ConversationComposerMode>('none');
+  readonly directChatSearchOpen = computed(() => this.composerMode() === 'direct');
+  readonly groupConversationComposerOpen = computed(() => this.composerMode() === 'group');
   readonly logoutInFlight = signal(false);
 
   ngOnInit(): void {
@@ -62,25 +75,19 @@ export class ConversationWorkspacePage implements OnInit {
   }
 
   openDirectChatSearch(): void {
-    if (this.directChatSearchOpen()) {
-      return;
-    }
-
-    const activeElement = this.document.activeElement;
-    this.returnFocusElement = activeElement instanceof HTMLElement ? activeElement : null;
-    this.directChatSearchOpen.set(true);
+    this.openComposer('direct');
   }
 
   closeDirectChatSearch(): void {
-    if (!this.directChatSearchOpen()) {
-      return;
-    }
+    this.closeComposer('direct');
+  }
 
-    const returnFocusElement = this.returnFocusElement;
-    this.returnFocusElement = null;
-    this.directChatSearchOpen.set(false);
-    this.conversationState.clearSearch();
-    returnFocusElement?.focus();
+  openGroupConversationComposer(): void {
+    this.openComposer('group');
+  }
+
+  closeGroupConversationComposer(): void {
+    this.closeComposer('group');
   }
 
   selectConversation(conversationId: string): void {
@@ -100,6 +107,26 @@ export class ConversationWorkspacePage implements OnInit {
         return;
       }
       this.closeDirectChatSearch();
+    } catch (error: unknown) {
+      if (error instanceof ConversationOperationCancelledError) {
+        return;
+      }
+      // API and validation failures are exposed through the facade's safe feature error state.
+    }
+  }
+
+  async startGroupConversation(value: GroupConversationFormValue): Promise<void> {
+    try {
+      const conversation = await this.conversationState.createGroupConversation(
+        value.title,
+        value.memberUserIds,
+      );
+      const navigated = await this.navigateToConversation(conversation.id);
+      if (!navigated) {
+        this.synchronizeSelectionFromRoute();
+        return;
+      }
+      this.closeGroupConversationComposer();
     } catch (error: unknown) {
       if (error instanceof ConversationOperationCancelledError) {
         return;
@@ -128,6 +155,28 @@ export class ConversationWorkspacePage implements OnInit {
     } catch {
       return false;
     }
+  }
+
+  private openComposer(mode: Exclude<ConversationComposerMode, 'none'>): void {
+    if (this.composerMode() !== 'none') {
+      return;
+    }
+
+    const activeElement = this.document.activeElement;
+    this.returnFocusElement = activeElement instanceof HTMLElement ? activeElement : null;
+    this.composerMode.set(mode);
+  }
+
+  private closeComposer(mode: Exclude<ConversationComposerMode, 'none'>): void {
+    if (this.composerMode() !== mode) {
+      return;
+    }
+
+    const returnFocusElement = this.returnFocusElement;
+    this.returnFocusElement = null;
+    this.composerMode.set('none');
+    this.conversationState.clearSearch();
+    returnFocusElement?.focus();
   }
 
   private synchronizeSelectionFromRoute(): void {

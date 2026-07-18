@@ -16,10 +16,11 @@
 }
 
 .conversation-list__header {
-  align-items: center;
+  align-items: stretch;
   display: flex;
   gap: var(--space-3);
   justify-content: space-between;
+  flex-direction: column;
 }
 
 .conversation-list__eyebrow {
@@ -37,16 +38,41 @@ h2,
 }
 
 .conversation-list__primary,
+.conversation-list__secondary,
 .conversation-list__status button {
+  align-items: center;
   background: var(--color-foreground);
   border: 0;
   border-radius: var(--radius-md);
   color: var(--color-surface);
   cursor: pointer;
+  display: inline-flex;
   font: inherit;
   font-weight: 700;
   min-height: 2.75rem;
   padding: var(--space-2) var(--space-3);
+  justify-content: center;
+}
+
+.conversation-list__actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  min-width: 0;
+  width: 100%;
+}
+
+.conversation-list__actions > button {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.conversation-list__secondary {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-foreground);
 }
 
 .conversation-list__status {
@@ -75,5 +101,15 @@ nav {
   .conversation-list {
     max-height: none;
     min-height: auto;
+  }
+}
+
+@media (max-width: 26rem) {
+  .conversation-list__actions {
+    flex-wrap: wrap;
+  }
+
+  .conversation-list__actions > button {
+    flex-basis: 100%;
   }
 }

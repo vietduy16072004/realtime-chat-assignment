@@ -23,6 +23,39 @@ const conversation: ConversationSummary = {
   unreadCount: 0,
 };
 
+const currentUserId = '00000000-0000-0000-0000-000000000603';
+const ownerId = '00000000-0000-0000-0000-000000000604';
+const groupConversation: ConversationSummary = {
+  ...conversation,
+  id: '00000000-0000-0000-0000-000000000605',
+  type: 'Group',
+  title: '  Project team  ',
+  currentUserRole: 'Member',
+  activeMembers: [
+    {
+      userId: conversation.activeMembers[0].userId,
+      username: 'server-first-member',
+      email: 'first@example.test',
+      role: 'Member',
+      joinedAt: '2026-07-18T00:00:00Z',
+    },
+    {
+      userId: currentUserId,
+      username: 'current-user',
+      email: 'current@example.test',
+      role: 'Member',
+      joinedAt: '2026-07-18T00:00:00Z',
+    },
+    {
+      userId: ownerId,
+      username: 'group-owner',
+      email: 'owner@example.test',
+      role: 'Owner',
+      joinedAt: '2026-07-18T00:00:00Z',
+    },
+  ],
+};
+
 describe('ConversationSelection', () => {
   it('renders the no-selection state and emits new chat', async () => {
     await TestBed.configureTestingModule({ imports: [ConversationSelection] }).compileComponents();
@@ -96,5 +129,56 @@ describe('ConversationSelection', () => {
     expect(element.textContent).toContain('peer@example.test');
     expect(element.textContent).toContain('Phase 3.5');
     expect(element.querySelector('[data-message]')).toBeNull();
+    expect(element.querySelector('.selection__group-metadata')).toBeNull();
+  });
+
+  it('renders group title, count, current role, and stable display ordering', async () => {
+    await TestBed.configureTestingModule({ imports: [ConversationSelection] }).compileComponents();
+    const fixture = TestBed.createComponent(ConversationSelection);
+    const originalMemberOrder = [...groupConversation.activeMembers];
+    fixture.componentRef.setInput('selectedConversationId', groupConversation.id);
+    fixture.componentRef.setInput('conversation', groupConversation);
+    fixture.componentRef.setInput('currentUserId', currentUserId.toUpperCase());
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('Group conversation');
+    expect(element.textContent).toContain('Project team');
+    expect(element.textContent).toContain('3 members');
+    expect(element.textContent).toContain('Your role: Member');
+    expect(
+      Array.from(element.querySelectorAll('.selection__member-identity strong')).map((node) =>
+        node.textContent?.trim(),
+      ),
+    ).toEqual(['group-owner', 'current-user', 'server-first-member']);
+    expect(
+      Array.from(element.querySelectorAll('.selection__member-role')).map((node) =>
+        node.textContent?.trim(),
+      ),
+    ).toEqual(['Owner', 'Member', 'Member']);
+    expect(groupConversation.activeMembers).toEqual(originalMemberOrder);
+    expect(element.textContent).not.toContain(groupConversation.id);
+  });
+
+  it('uses singular member count and an explicit fallback when current membership is unavailable', async () => {
+    await TestBed.configureTestingModule({ imports: [ConversationSelection] }).compileComponents();
+    const fixture = TestBed.createComponent(ConversationSelection);
+    fixture.componentRef.setInput('selectedConversationId', groupConversation.id);
+    fixture.componentRef.setInput('conversation', {
+      ...groupConversation,
+      title: '   ',
+      activeMembers: [groupConversation.activeMembers[2]],
+    });
+    fixture.componentRef.setInput(
+      'currentUserId',
+      '00000000-0000-0000-0000-000000000699',
+    );
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Group conversation');
+    expect(text).toContain('1 member');
+    expect(text).not.toContain('1 members');
+    expect(text).toContain('Your role is unavailable');
   });
 });

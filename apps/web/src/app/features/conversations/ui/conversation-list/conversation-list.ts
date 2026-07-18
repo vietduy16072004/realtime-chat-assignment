@@ -18,6 +18,7 @@ export class ConversationList {
   @Input() loading = false;
   @Input() error: ConversationsFeatureError | null = null;
   @Output() readonly newChat = new EventEmitter<void>();
+  @Output() readonly newGroup = new EventEmitter<void>();
   @Output() readonly retry = new EventEmitter<void>();
   @Output() readonly selectedConversation = new EventEmitter<string>();
 }

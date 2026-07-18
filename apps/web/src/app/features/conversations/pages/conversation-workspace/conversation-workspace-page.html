@@ -18,6 +18,7 @@
       [loading]="conversationState.conversationsLoading()"
       [error]="conversationState.conversationsError()"
       (newChat)="openDirectChatSearch()"
+      (newGroup)="openGroupConversationComposer()"
       (retry)="conversationState.reloadConversations()"
       (selectedConversation)="selectConversation($event)"
     />
@@ -46,6 +47,23 @@
         (queryChanged)="conversationState.setSearchQuery($event)"
         (retrySearch)="retrySearch($event)"
         (startChat)="startDirectChat($event)"
+      />
+    </div>
+  }
+
+  @if (groupConversationComposerOpen()) {
+    <div class="workspace__search-layer">
+      <app-group-conversation-composer
+        [query]="conversationState.searchQuery()"
+        [results]="conversationState.searchResults()"
+        [searching]="conversationState.searching()"
+        [searchError]="conversationState.searchError()"
+        [creating]="conversationState.creatingGroup()"
+        [createError]="conversationState.createGroupError()"
+        (closed)="closeGroupConversationComposer()"
+        (queryChanged)="conversationState.setSearchQuery($event)"
+        (retrySearch)="retrySearch(conversationState.searchQuery())"
+        (createGroup)="startGroupConversation($event)"
       />
     </div>
   }

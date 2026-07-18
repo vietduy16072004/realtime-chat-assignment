@@ -35,13 +35,29 @@
       </div>
     </header>
 
+    @if (conversation.type === 'Group') {
+      <div class="selection__group-metadata" aria-label="Group conversation details">
+        <span>{{ memberCountLabel() }}</span>
+        @if (currentUserRoleLabel(); as currentUserRole) {
+          <span>Your role: {{ currentUserRole }}</span>
+        } @else {
+          <span>Your role is unavailable</span>
+        }
+      </div>
+    }
+
     <section aria-labelledby="conversation-members-title">
       <h3 id="conversation-members-title">Active members</h3>
       <ul>
-        @for (member of conversation.activeMembers; track member.userId) {
+        @for (member of displayedMembers(); track member.userId) {
           <li>
-            <strong>{{ member.username }}</strong>
-            <span>{{ member.email }}</span>
+            <span class="selection__member-identity">
+              <strong>{{ member.username }}</strong>
+              <span>{{ member.email }}</span>
+            </span>
+            @if (conversation.type === 'Group') {
+              <span class="selection__member-role">{{ memberRoleLabel(member) }}</span>
+            }
           </li>
         }
       </ul>

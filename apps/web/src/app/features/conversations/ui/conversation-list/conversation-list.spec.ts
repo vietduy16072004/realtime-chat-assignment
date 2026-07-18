@@ -48,6 +48,21 @@ describe('ConversationList', () => {
     expect(events).toHaveLength(1);
   });
 
+  it('emits new-group actions from the header and empty state', async () => {
+    await TestBed.configureTestingModule({ imports: [ConversationList] }).compileComponents();
+    const fixture = TestBed.createComponent(ConversationList);
+    let events = 0;
+    fixture.componentInstance.newGroup.subscribe(() => (events += 1));
+    fixture.detectChanges();
+
+    const buttons = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
+    );
+    buttons.find((button) => button.textContent?.includes('New group'))?.click();
+    buttons.find((button) => button.textContent?.includes('Create a group'))?.click();
+    expect(events).toBe(2);
+  });
+
   it('renders a safe error and emits retry', async () => {
     await TestBed.configureTestingModule({ imports: [ConversationList] }).compileComponents();
     const fixture = TestBed.createComponent(ConversationList);

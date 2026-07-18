@@ -34,6 +34,8 @@ const targetUserId = '00000000-0000-0000-0000-000000000303';
 const secondTargetUserId = '00000000-0000-0000-0000-000000000304';
 const conversationId = '00000000-0000-0000-0000-000000000305';
 const secondConversationId = '00000000-0000-0000-0000-000000000306';
+const firstGroupMemberId = 'abcdefab-cdef-abcd-efab-cdefabcdef01';
+const secondGroupMemberId = 'abcdefab-cdef-abcd-efab-cdefabcdef02';
 
 const summaryA: ConversationSummary = {
   id: conversationId,
@@ -63,6 +65,13 @@ const detailA: ConversationDetail = {
   activeMembers: [],
 };
 
+const groupDetail: ConversationDetail = {
+  ...detailA,
+  type: 'Group',
+  title: 'Project team',
+  currentUserRole: 'Owner',
+};
+
 const targetSearchResult: UserSearchResult = {
   id: targetUserId,
   username: 'target-user',
@@ -73,10 +82,12 @@ describe('ConversationsFacade', () => {
   let currentUserState: WritableSignal<UserResponse | null>;
   let listSource: Observable<readonly ConversationSummary[]>;
   let createSource: Observable<ConversationDetail>;
+  let groupCreateSource: Observable<ConversationDetail>;
   let searchFactory: (query: string) => Observable<readonly UserSearchResult[]>;
   let conversationsApi: {
     listConversations: ReturnType<typeof vi.fn>;
     createDirectConversation: ReturnType<typeof vi.fn>;
+    createGroupConversation: ReturnType<typeof vi.fn>;
   };
   let userSearchApi: {
     searchUsers: ReturnType<typeof vi.fn>;
@@ -88,10 +99,12 @@ describe('ConversationsFacade', () => {
     currentUserState = signal<UserResponse | null>(userA);
     listSource = of([summaryA]);
     createSource = of(detailA);
+    groupCreateSource = of(groupDetail);
     searchFactory = () => of([targetSearchResult]);
     conversationsApi = {
       listConversations: vi.fn(() => listSource),
       createDirectConversation: vi.fn(() => createSource),
+      createGroupConversation: vi.fn(() => groupCreateSource),
     };
     userSearchApi = {
       searchUsers: vi.fn((query: string) => searchFactory(query)),
@@ -123,6 +136,8 @@ describe('ConversationsFacade', () => {
     expect(facade.searchError()).toBeNull();
     expect(facade.creatingDirectForUserId()).toBeNull();
     expect(facade.createDirectError()).toBeNull();
+    expect(facade.creatingGroup()).toBe(false);
+    expect(facade.createGroupError()).toBeNull();
   });
 
   it('loads conversations in server order and finalizes loading', () => {
@@ -911,6 +926,232 @@ describe('ConversationsFacade', () => {
     requestC.next(detailA);
     requestC.complete();
     await expect(operationC).resolves.toEqual(detailA);
+  });
+
+  it('creates a normalized group without sending the creator, selects it, and reloads summaries', async () => {
+    const groupSummary: ConversationSummary = {
+      ...summaryA,
+      type: 'Group',
+      title: 'Project team',
+      currentUserRole: 'Owner',
+    };
+    listSource = of([groupSummary]);
+
+    const result = await facade.createGroupConversation('  Project team  ', [
+      userA.id,
+      ` ${firstGroupMemberId.toUpperCase()} `,
+      secondGroupMemberId,
+      firstGroupMemberId,
+    ]);
+
+    expect(result).toEqual(groupDetail);
+    expect(conversationsApi.createGroupConversation).toHaveBeenCalledTimes(1);
+    expect(conversationsApi.createGroupConversation).toHaveBeenCalledWith('Project team', [
+      firstGroupMemberId,
+      secondGroupMemberId,
+    ]);
+    expect(facade.selectedConversationId()).toBe(conversationId);
+    expect(conversationsApi.listConversations).toHaveBeenCalledTimes(1);
+    expect(facade.conversations()).toEqual([groupSummary]);
+    expect(facade.creatingGroup()).toBe(false);
+    expect(facade.createGroupError()).toBeNull();
+  });
+
+  it.each([
+    {
+      title: '   ',
+      memberUserIds: [firstGroupMemberId],
+      message: 'A group title containing at most 200 characters is required.',
+    },
+    {
+      title: 'x'.repeat(201),
+      memberUserIds: [firstGroupMemberId],
+      message: 'A group title containing at most 200 characters is required.',
+    },
+    {
+      title: 'Project team',
+      memberUserIds: [],
+      message: 'At least one group member besides the creator is required.',
+    },
+    {
+      title: 'Project team',
+      memberUserIds: [userA.id, ` ${userA.id} `],
+      message: 'At least one group member besides the creator is required.',
+    },
+    {
+      title: 'Project team',
+      memberUserIds: ['not-a-guid'],
+      message: 'Every group member must have a valid user id.',
+    },
+  ])('validates group input before HTTP: $message', async ({ title, memberUserIds, message }) => {
+    await expect(facade.createGroupConversation(title, memberUserIds)).rejects.toMatchObject({
+      name: 'RangeError',
+      message,
+    });
+
+    expect(conversationsApi.createGroupConversation).not.toHaveBeenCalled();
+    expect(facade.creatingGroup()).toBe(false);
+    expect(facade.createGroupError()).toEqual({
+      message,
+      category: 'validation',
+      status: null,
+    });
+  });
+
+  it('shares one Promise for the same normalized title and member set', async () => {
+    const pending = new Subject<ConversationDetail>();
+    groupCreateSource = pending;
+
+    const first = facade.createGroupConversation('  Project team  ', [
+      userA.id,
+      firstGroupMemberId,
+      secondGroupMemberId,
+      firstGroupMemberId,
+    ]);
+    const second = facade.createGroupConversation('Project team', [
+      secondGroupMemberId.toUpperCase(),
+      firstGroupMemberId.toUpperCase(),
+    ]);
+
+    expect(second).toBe(first);
+    expect(conversationsApi.createGroupConversation).toHaveBeenCalledTimes(1);
+    expect(conversationsApi.createGroupConversation).toHaveBeenCalledWith('Project team', [
+      firstGroupMemberId,
+      secondGroupMemberId,
+    ]);
+    expect(facade.creatingGroup()).toBe(true);
+
+    pending.next(groupDetail);
+    pending.complete();
+    await expect(Promise.all([first, second])).resolves.toEqual([groupDetail, groupDetail]);
+    expect(facade.creatingGroup()).toBe(false);
+  });
+
+  it('rejects a different group operation while one create is active', async () => {
+    const pending = new Subject<ConversationDetail>();
+    groupCreateSource = pending;
+    const first = facade.createGroupConversation('Project team', [firstGroupMemberId]);
+
+    await expect(
+      facade.createGroupConversation('Another team', [secondGroupMemberId]),
+    ).rejects.toMatchObject({
+      name: 'RangeError',
+      message: 'Another group conversation is already being created.',
+    });
+    expect(conversationsApi.createGroupConversation).toHaveBeenCalledTimes(1);
+    expect(facade.creatingGroup()).toBe(true);
+    expect(facade.createGroupError()).toBeNull();
+
+    pending.next(groupDetail);
+    pending.complete();
+    await expect(first).resolves.toEqual(groupDetail);
+  });
+
+  it('exposes a safe group-create error and permits retry', async () => {
+    const notFound = new ApiError('A group member was not found.', 404, 'not-found', 'Not found');
+    groupCreateSource = throwError(() => notFound);
+
+    await expect(
+      facade.createGroupConversation('Project team', [firstGroupMemberId]),
+    ).rejects.toBe(notFound);
+    expect(facade.createGroupError()).toEqual({
+      message: 'A group member was not found.',
+      category: 'not-found',
+      status: 404,
+    });
+    expect(facade.creatingGroup()).toBe(false);
+
+    groupCreateSource = of(groupDetail);
+    await expect(
+      facade.createGroupConversation('Project team', [firstGroupMemberId]),
+    ).resolves.toEqual(groupDetail);
+    expect(conversationsApi.createGroupConversation).toHaveBeenCalledTimes(2);
+    expect(facade.createGroupError()).toBeNull();
+  });
+
+  it('cancels group creation safely on logout and unsubscribes its source', async () => {
+    let sourceFinalized = false;
+    groupCreateSource = new Observable<ConversationDetail>(() => () => {
+      sourceFinalized = true;
+    });
+    const result = facade.createGroupConversation('Project team', [firstGroupMemberId]).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(facade.creatingGroup()).toBe(true);
+
+    currentUserState.set(null);
+    TestBed.tick();
+    const cancellation = await result;
+
+    expect(sourceFinalized).toBe(true);
+    expect(cancellation).toBeInstanceOf(ConversationOperationCancelledError);
+    expect(facade.creatingGroup()).toBe(false);
+    expect(facade.createGroupError()).toBeNull();
+    expect(facade.selectedConversationId()).toBeNull();
+    expect(conversationsApi.listConversations).not.toHaveBeenCalled();
+  });
+
+  it('cancels group creation safely through the public reset operation', async () => {
+    const pending = new Subject<ConversationDetail>();
+    groupCreateSource = pending;
+    const result = facade.createGroupConversation('Project team', [firstGroupMemberId]).then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+    facade.reset();
+    const cancellation = await result;
+
+    expect(cancellation).toBeInstanceOf(ConversationOperationCancelledError);
+    expect(facade.creatingGroup()).toBe(false);
+    expect(facade.createGroupError()).toBeNull();
+    expect(facade.selectedConversationId()).toBeNull();
+    expect(conversationsApi.listConversations).not.toHaveBeenCalled();
+  });
+
+  it('protects a newer group operation from an old user-switch cancellation finalizer', async () => {
+    const requestA = new Subject<ConversationDetail>();
+    const requestB = new Subject<ConversationDetail>();
+    const requestC = new Subject<ConversationDetail>();
+    groupCreateSource = requestA;
+    const operationA = facade.createGroupConversation('User A team', [firstGroupMemberId]).then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+    currentUserState.set(userB);
+    TestBed.tick();
+    groupCreateSource = requestB;
+    const operationB = facade.createGroupConversation('User B team', [secondGroupMemberId]);
+    const operationBJoin = facade.createGroupConversation('User B team', [secondGroupMemberId]);
+
+    requestA.next({ ...groupDetail, id: secondConversationId });
+    requestA.complete();
+    expect(operationBJoin).toBe(operationB);
+    expect(conversationsApi.createGroupConversation).toHaveBeenCalledTimes(2);
+    await expect(operationA).resolves.toBeInstanceOf(ConversationOperationCancelledError);
+    expect(facade.creatingGroup()).toBe(true);
+    expect(facade.selectedConversationId()).toBeNull();
+    const operationBJoinAfterFinalizer = facade.createGroupConversation('User B team', [
+      secondGroupMemberId,
+    ]);
+    expect(operationBJoinAfterFinalizer).toBe(operationB);
+    expect(conversationsApi.createGroupConversation).toHaveBeenCalledTimes(2);
+
+    requestB.next(groupDetail);
+    requestB.complete();
+    await expect(
+      Promise.all([operationB, operationBJoin, operationBJoinAfterFinalizer]),
+    ).resolves.toEqual([groupDetail, groupDetail, groupDetail]);
+    expect(facade.creatingGroup()).toBe(false);
+
+    groupCreateSource = requestC;
+    const operationC = facade.createGroupConversation('Third team', [firstGroupMemberId]);
+    expect(conversationsApi.createGroupConversation).toHaveBeenCalledTimes(3);
+    requestC.next(groupDetail);
+    requestC.complete();
+    await expect(operationC).resolves.toEqual(groupDetail);
   });
 
   it('keeps conversation state when the authenticated user object changes with the same id', async () => {

@@ -1,8 +1,17 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 
 import { ConversationsFeatureError } from '../../data-access/conversations.facade';
-import { ConversationSummary } from '../../models/conversation.models';
-import { conversationDisplayTitle } from '../../presentation/conversation-display';
+import {
+  ConversationMember,
+  ConversationSummary,
+} from '../../models/conversation.models';
+import {
+  conversationDisplayTitle,
+  getConversationMemberCount,
+  getConversationMemberRoleLabel,
+  getCurrentUserConversationRole,
+  getDisplayedConversationMembers,
+} from '../../presentation/conversation-display';
 
 @Component({
   selector: 'app-conversation-selection',
@@ -23,5 +32,30 @@ export class ConversationSelection {
     return this.conversation
       ? conversationDisplayTitle(this.conversation, this.currentUserId)
       : 'Conversation';
+  }
+
+  memberCountLabel(): string {
+    const count = this.conversation ? getConversationMemberCount(this.conversation) : 0;
+    return `${count} ${count === 1 ? 'member' : 'members'}`;
+  }
+
+  currentUserRoleLabel(): string | null {
+    return this.conversation
+      ? getCurrentUserConversationRole(this.conversation, this.currentUserId)
+      : null;
+  }
+
+  displayedMembers(): readonly ConversationMember[] {
+    if (this.conversation === null) {
+      return [];
+    }
+
+    return this.conversation.type === 'Group'
+      ? getDisplayedConversationMembers(this.conversation, this.currentUserId)
+      : this.conversation.activeMembers;
+  }
+
+  memberRoleLabel(member: ConversationMember): string {
+    return getConversationMemberRoleLabel(member.role);
   }
 }

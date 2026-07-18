@@ -77,4 +77,39 @@ describe('ConversationListItem', () => {
     expect(element.querySelector('.conversation-item__preview')?.textContent).toContain('<img');
     expect(element.querySelector('.conversation-item__preview img')).toBeNull();
   });
+
+  it('renders group title, preview, timestamp, and unread state without deriving a member title', async () => {
+    await TestBed.configureTestingModule({ imports: [ConversationListItem] }).compileComponents();
+    const fixture = TestBed.createComponent(ConversationListItem);
+    fixture.componentRef.setInput('conversation', {
+      ...conversation,
+      type: 'Group',
+      title: '  Project team  ',
+    });
+    fixture.componentRef.setInput('currentUserId', currentUserId);
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.conversation-item__title')?.textContent?.trim()).toBe(
+      'Project team',
+    );
+    expect(element.querySelector('.conversation-item__preview')?.textContent).toContain(
+      'Hello there',
+    );
+    expect(element.querySelector('.conversation-item__time')?.textContent?.trim()).not.toBe('');
+    expect(element.querySelector('.conversation-item__unread')?.textContent?.trim()).toBe('3');
+    expect(element.querySelector('.conversation-item__title')?.textContent).not.toContain(
+      'peer-user',
+    );
+
+    fixture.componentRef.setInput('conversation', {
+      ...conversation,
+      type: 'Group',
+      title: '   ',
+    });
+    fixture.detectChanges();
+    expect(element.querySelector('.conversation-item__title')?.textContent?.trim()).toBe(
+      'Group conversation',
+    );
+  });
 });

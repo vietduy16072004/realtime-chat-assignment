@@ -1,0 +1,130 @@
+<section
+  class="group-composer"
+  role="dialog"
+  aria-modal="false"
+  aria-labelledby="group-composer-title"
+>
+  <header class="group-composer__header">
+    <div>
+      <p class="group-composer__eyebrow">New conversation</p>
+      <h2 id="group-composer-title">Create a group</h2>
+    </div>
+
+    <button
+      class="group-composer__close"
+      type="button"
+      aria-label="Close group composer"
+      [disabled]="creating"
+      (click)="closed.emit()"
+    >
+      &times;
+    </button>
+  </header>
+
+  <form class="group-composer__form" (submit)="submit($event)">
+    <div class="group-composer__body">
+      <label for="group-title">Group name</label>
+      <input
+        #titleInput
+        id="group-title"
+        type="text"
+        maxlength="200"
+        autocomplete="off"
+        placeholder="Project team"
+        aria-describedby="group-title-hint"
+        [value]="title()"
+        [disabled]="creating"
+        (input)="onTitleInput($event)"
+      />
+      <p id="group-title-hint" class="group-composer__hint">Use 1–200 characters.</p>
+
+      <section class="group-composer__members" aria-labelledby="selected-members-title">
+        <div class="group-composer__section-heading">
+          <h3 id="selected-members-title">Members</h3>
+          <span>{{ selectedMembers().length }} selected</span>
+        </div>
+
+        @if (selectedMembers().length === 0) {
+          <p class="group-composer__empty-selection">Choose at least one person.</p>
+        } @else {
+          <ul class="group-composer__selected-list">
+            @for (member of selectedMembers(); track member.id) {
+              <li>
+                <span>{{ member.username }}</span>
+                <button
+                  type="button"
+                  [attr.aria-label]="'Remove ' + member.username"
+                  [disabled]="creating"
+                  (click)="removeMember(member.id)"
+                >
+                  Remove
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      <label for="group-member-search">Find people</label>
+      <input
+        id="group-member-search"
+        type="search"
+        autocomplete="off"
+        placeholder="Search by name or username"
+        [value]="query"
+        [disabled]="creating"
+        (input)="onQueryInput($event)"
+      />
+
+      <div class="group-composer__results" aria-live="polite">
+        @if (!queryIsSearchable()) {
+          <p>Enter at least 2 characters to search.</p>
+        } @else if (searching) {
+          <p>Searching…</p>
+        } @else if (searchError) {
+          <div class="group-composer__error" role="alert">
+            <strong>Search unavailable</strong>
+            <span>{{ searchError.message }}</span>
+            <button type="button" [disabled]="creating" (click)="retrySearch.emit()">
+              Try again
+            </button>
+          </div>
+        } @else if (results.length === 0) {
+          <p>No users found.</p>
+        } @else {
+          <ul class="group-composer__result-list">
+            @for (user of results; track user.id) {
+              <li>
+                <div>
+                  <strong>{{ user.username }}</strong>
+                  <span>{{ user.email }}</span>
+                </div>
+                <button
+                  type="button"
+                  [disabled]="creating || isSelected(user.id)"
+                  (click)="selectMember(user)"
+                >
+                  {{ isSelected(user.id) ? 'Selected' : 'Add' }}
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+
+      @if (createError) {
+        <div class="group-composer__error" role="alert">
+          <strong>Group could not be created</strong>
+          <span>{{ createError.message }}</span>
+        </div>
+      }
+    </div>
+
+    <footer class="group-composer__actions">
+      <button type="button" [disabled]="creating" (click)="closed.emit()">Cancel</button>
+      <button class="group-composer__submit" type="submit" [disabled]="!canSubmit()">
+        {{ creating ? 'Creating…' : 'Create group' }}
+      </button>
+    </footer>
+  </form>
+</section>

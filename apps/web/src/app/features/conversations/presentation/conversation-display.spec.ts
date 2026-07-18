@@ -1,8 +1,16 @@
-import { ConversationLastMessage, ConversationSummary } from '../models/conversation.models';
+import {
+  ConversationLastMessage,
+  ConversationMemberRole,
+  ConversationSummary,
+} from '../models/conversation.models';
 import {
   conversationDisplayTitle,
   conversationLastMessagePreview,
   formatConversationTimestamp,
+  getConversationMemberCount,
+  getConversationMemberRoleLabel,
+  getCurrentUserConversationRole,
+  getDisplayedConversationMembers,
   shouldShowUnreadBadge,
 } from './conversation-display';
 
@@ -52,10 +60,13 @@ describe('conversation display helpers', () => {
   });
 
   it('uses a persisted group title and a safe group fallback', () => {
-    expect(conversationDisplayTitle({ ...conversation, type: 'Group', title: 'Team' }, currentUserId)).toBe(
+    expect(conversationDisplayTitle({ ...conversation, type: 'Group', title: '  Team  ' }, currentUserId)).toBe(
       'Team',
     );
     expect(conversationDisplayTitle({ ...conversation, type: 'Group', title: null }, currentUserId)).toBe(
+      'Group conversation',
+    );
+    expect(conversationDisplayTitle({ ...conversation, type: 'Group', title: '   ' }, currentUserId)).toBe(
       'Group conversation',
     );
   });
@@ -90,5 +101,73 @@ describe('conversation display helpers', () => {
     expect(shouldShowUnreadBadge(2)).toBe(true);
     expect(shouldShowUnreadBadge(0)).toBe(false);
     expect(shouldShowUnreadBadge(-1)).toBe(false);
+  });
+
+  it('counts only members present in the active-members transport collection', () => {
+    expect(getConversationMemberCount(conversation)).toBe(2);
+    expect(getConversationMemberCount({ activeMembers: [] })).toBe(0);
+  });
+
+  it('maps supported roles and fails unknown runtime roles closed to Member', () => {
+    expect(getConversationMemberRoleLabel('Owner')).toBe('Owner');
+    expect(getConversationMemberRoleLabel('Member')).toBe('Member');
+    expect(getConversationMemberRoleLabel('Administrator')).toBe('Member');
+    expect(getConversationMemberRoleLabel(null)).toBe('Member');
+  });
+
+  it('finds the current-user role by canonical GUID identity and handles absence safely', () => {
+    const uppercaseCurrentUserId = currentUserId.toUpperCase();
+    expect(getCurrentUserConversationRole(conversation, uppercaseCurrentUserId)).toBe('Member');
+    expect(getCurrentUserConversationRole(conversation, peerUserId)).toBe('Member');
+    expect(
+      getCurrentUserConversationRole(
+        {
+          activeMembers: [
+            {
+              ...conversation.activeMembers[0],
+              role: 'Unexpected' as ConversationMemberRole,
+            },
+          ],
+        },
+        currentUserId,
+      ),
+    ).toBe('Member');
+    expect(
+      getCurrentUserConversationRole(
+        conversation,
+        '00000000-0000-0000-0000-000000000099',
+      ),
+    ).toBeNull();
+    expect(getCurrentUserConversationRole(conversation, null)).toBeNull();
+  });
+
+  it('orders a copied member collection as Owner, current user, then stable server order', () => {
+    const owner = {
+      ...conversation.activeMembers[1],
+      userId: '00000000-0000-0000-0000-000000000010',
+      username: 'owner',
+      role: 'Owner' as const,
+    };
+    const otherMember = {
+      ...conversation.activeMembers[1],
+      userId: '00000000-0000-0000-0000-000000000011',
+      username: 'other-member',
+    };
+    const transportMembers = [otherMember, conversation.activeMembers[0], owner, conversation.activeMembers[1]];
+    const originalOrder = [...transportMembers];
+
+    const displayed = getDisplayedConversationMembers(
+      { activeMembers: transportMembers },
+      currentUserId.toUpperCase(),
+    );
+
+    expect(displayed.map((member) => member.username)).toEqual([
+      'owner',
+      'current-user',
+      'other-member',
+      'peer-user',
+    ]);
+    expect(transportMembers).toEqual(originalOrder);
+    expect(displayed).not.toBe(transportMembers);
   });
 });
