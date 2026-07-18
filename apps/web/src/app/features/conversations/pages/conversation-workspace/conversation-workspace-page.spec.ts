@@ -62,6 +62,32 @@ const detail: ConversationDetail = {
   activeMembers: summary.activeMembers,
 };
 
+const groupDetail: ConversationDetail = {
+  ...detail,
+  id: '00000000-0000-0000-0000-000000000704',
+  type: 'Group',
+  title: 'Project team',
+  currentUserRole: 'Owner',
+};
+
+const groupSummary: ConversationSummary = {
+  ...summary,
+  id: groupDetail.id,
+  type: 'Group',
+  title: groupDetail.title,
+  currentUserRole: 'Owner',
+  activeMembers: [
+    {
+      userId: currentUser.id,
+      username: currentUser.username,
+      email: currentUser.email,
+      role: 'Owner',
+      joinedAt: '2026-07-18T00:00:00Z',
+    },
+    summary.activeMembers[0],
+  ],
+};
+
 function createFacadeFake() {
   const conversations = signal<readonly ConversationSummary[]>([]);
   const conversationsLoading = signal(false);
@@ -74,6 +100,8 @@ function createFacadeFake() {
   const searchError = signal<ReturnType<ConversationsFacade['searchError']>>(null);
   const creatingDirectForUserId = signal<string | null>(null);
   const createDirectError = signal<ReturnType<ConversationsFacade['createDirectError']>>(null);
+  const creatingGroup = signal(false);
+  const createGroupError = signal<ReturnType<ConversationsFacade['createGroupError']>>(null);
 
   return {
     conversations,
@@ -87,6 +115,8 @@ function createFacadeFake() {
     searchError,
     creatingDirectForUserId,
     createDirectError,
+    creatingGroup,
+    createGroupError,
     loadConversations: vi.fn(),
     reloadConversations: vi.fn(),
     clearSearch: vi.fn(() => {
@@ -96,6 +126,7 @@ function createFacadeFake() {
     setSearchQuery: vi.fn((query: string) => searchQuery.set(query.trim())),
     setSelectedConversationId: vi.fn((id: string | null) => selectedConversationId.set(id)),
     createDirectConversation: vi.fn(async () => detail),
+    createGroupConversation: vi.fn(async () => groupDetail),
   };
 }
 
@@ -177,6 +208,34 @@ describe('ConversationWorkspacePage', () => {
     expect(facade.clearSearch).toHaveBeenCalledOnce();
   });
 
+  it('uses one composer mode, focuses the group title, and restores the group opener', async () => {
+    const facade = createFacadeFake();
+    await configure(facade);
+    const fixture = TestBed.createComponent(ConversationWorkspacePage);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const opener = Array.from(element.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
+      button.textContent?.includes('New group'),
+    )!;
+
+    opener.focus();
+    opener.click();
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(fixture.componentInstance.composerMode()).toBe('group');
+    expect(element.querySelector('app-group-conversation-composer')).toBeTruthy();
+    expect(element.querySelector('app-direct-chat-search')).toBeNull();
+    expect(document.activeElement).toBe(element.querySelector('#group-title'));
+
+    fixture.componentInstance.openDirectChatSearch();
+    expect(fixture.componentInstance.composerMode()).toBe('group');
+    element.querySelector<HTMLButtonElement>('.group-composer__close')?.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.composerMode()).toBe('none');
+    expect(document.activeElement).toBe(opener);
+    expect(facade.clearSearch).toHaveBeenCalledOnce();
+  });
+
   it('navigates list selection to its canonical URL and lets the route own selection', async () => {
     const facade = createFacadeFake();
     facade.conversations.set([summary]);
@@ -243,6 +302,101 @@ describe('ConversationWorkspacePage', () => {
     ]);
     expect(facade.clearSearch).toHaveBeenCalledOnce();
     expect(fixture.componentInstance.directChatSearchOpen()).toBe(false);
+  });
+
+  it('renders a group summary correctly when hydrated from a canonical deep link', async () => {
+    const facade = createFacadeFake();
+    facade.conversations.set([groupSummary]);
+    facade.selectedConversation.set(groupSummary);
+    await configure(facade, undefined, groupSummary.id);
+    const fixture = TestBed.createComponent(ConversationWorkspacePage);
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(facade.setSelectedConversationId).toHaveBeenCalledWith(groupSummary.id);
+    expect(element.textContent).toContain('Project team');
+    expect(element.textContent).toContain('2 members');
+    expect(element.textContent).toContain('Your role: Owner');
+    expect(element.textContent).not.toContain(groupSummary.id);
+  });
+
+  it('navigates to the canonical group URL and closes the composer after create success', async () => {
+    const facade = createFacadeFake();
+    const lowercaseConversationId = 'abcdefab-cdef-abcd-efab-cdefabcdefab';
+    facade.createGroupConversation.mockResolvedValue({
+      ...groupDetail,
+      id: lowercaseConversationId.toUpperCase(),
+    });
+    await configure(facade);
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(ConversationWorkspacePage);
+    fixture.detectChanges();
+    fixture.componentInstance.openGroupConversationComposer();
+
+    await fixture.componentInstance.startGroupConversation({
+      title: 'Project team',
+      memberUserIds: [peer.id],
+    });
+    fixture.detectChanges();
+
+    expect(facade.createGroupConversation).toHaveBeenCalledWith('Project team', [peer.id]);
+    expect(navigate).toHaveBeenCalledWith([
+      '/app',
+      'conversations',
+      lowercaseConversationId,
+    ]);
+    expect(facade.clearSearch).toHaveBeenCalledOnce();
+    expect(fixture.componentInstance.composerMode()).toBe('none');
+  });
+
+  it('keeps group composer open and renders only safe state after create failure', async () => {
+    const facade = createFacadeFake();
+    facade.createGroupConversation.mockImplementation(async () => {
+      facade.createGroupError.set({
+        message: 'Unable to create group.',
+        category: 'conflict',
+        status: 409,
+      });
+      throw new Error('raw group transport detail');
+    });
+    await configure(facade);
+    const fixture = TestBed.createComponent(ConversationWorkspacePage);
+    fixture.detectChanges();
+    fixture.componentInstance.openGroupConversationComposer();
+
+    await expect(
+      fixture.componentInstance.startGroupConversation({
+        title: 'Project team',
+        memberUserIds: [peer.id],
+      }),
+    ).resolves.toBeUndefined();
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(fixture.componentInstance.composerMode()).toBe('group');
+    expect(text).toContain('Unable to create group.');
+    expect(text).not.toContain('raw group transport detail');
+  });
+
+  it('handles controlled group-create cancellation without closing or exposing it', async () => {
+    const facade = createFacadeFake();
+    facade.createGroupConversation.mockRejectedValue(new ConversationOperationCancelledError());
+    await configure(facade);
+    const fixture = TestBed.createComponent(ConversationWorkspacePage);
+    fixture.detectChanges();
+    fixture.componentInstance.openGroupConversationComposer();
+
+    await expect(
+      fixture.componentInstance.startGroupConversation({
+        title: 'Project team',
+        memberUserIds: [peer.id],
+      }),
+    ).resolves.toBeUndefined();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.composerMode()).toBe('group');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('operation-cancelled');
   });
 
   it('restores route-owned selection and keeps search open when canonical navigation fails', async () => {

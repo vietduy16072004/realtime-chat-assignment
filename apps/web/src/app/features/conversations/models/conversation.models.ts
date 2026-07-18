@@ -47,3 +47,20 @@ export interface ConversationDetail {
 export interface CreateDirectConversationRequest {
   readonly otherUserId: string;
 }
+
+export interface CreateGroupConversationRequest {
+  readonly title: string;
+  readonly memberUserIds: readonly string[];
+}
+
+export interface UpdateGroupTitleRequest {
+  readonly title: string;
+}
+
+export interface AddGroupMemberRequest {
+  readonly userId: string;
+}
+
+export interface TransferGroupOwnershipRequest {
+  readonly newOwnerUserId: string;
+}

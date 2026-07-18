@@ -83,4 +83,8 @@ h1 {
   .workspace__grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .workspace__search-layer {
+    padding: var(--space-4);
+  }
 }

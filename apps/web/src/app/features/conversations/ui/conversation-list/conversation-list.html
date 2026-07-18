@@ -4,9 +4,14 @@
       <p class="conversation-list__eyebrow">Workspace</p>
       <h2 id="conversation-list-title">Conversations</h2>
     </div>
-    <button class="conversation-list__primary" type="button" (click)="newChat.emit()">
-      New chat
-    </button>
+    <div class="conversation-list__actions">
+      <button class="conversation-list__secondary" type="button" (click)="newGroup.emit()">
+        New group
+      </button>
+      <button class="conversation-list__primary" type="button" (click)="newChat.emit()">
+        New chat
+      </button>
+    </div>
   </header>
 
   <div class="conversation-list__status" aria-live="polite">
@@ -20,7 +25,10 @@
     } @else if (conversations.length === 0) {
       <div class="conversation-list__empty">
         <p>No conversations yet.</p>
-        <button type="button" (click)="newChat.emit()">Start a direct chat</button>
+        <div class="conversation-list__actions">
+          <button type="button" (click)="newChat.emit()">Start a direct chat</button>
+          <button type="button" (click)="newGroup.emit()">Create a group</button>
+        </div>
       </div>
     }
   </div>

@@ -1,12 +1,19 @@
 import {
+  ConversationMember,
+  ConversationMemberRole,
   ConversationLastMessage,
   ConversationSummary,
 } from '../models/conversation.models';
+import { normalizeConversationId } from '../models/conversation-id';
 
 type ConversationDisplaySource = Pick<
   ConversationSummary,
   'type' | 'title' | 'activeMembers'
 >;
+
+type ConversationMembersSource = Pick<ConversationSummary, 'activeMembers'>;
+
+export type ConversationMemberRoleLabel = 'Owner' | 'Member';
 
 export function conversationDisplayTitle(
   conversation: ConversationDisplaySource,
@@ -66,4 +73,64 @@ export function formatConversationTimestamp(
 
 export function shouldShowUnreadBadge(unreadCount: number): boolean {
   return unreadCount > 0;
+}
+
+export function getConversationMemberCount(conversation: ConversationMembersSource): number {
+  return conversation.activeMembers.length;
+}
+
+export function getConversationMemberRoleLabel(role: unknown): ConversationMemberRoleLabel {
+  return role === 'Owner' ? 'Owner' : 'Member';
+}
+
+export function getCurrentUserConversationRole(
+  conversation: ConversationMembersSource,
+  currentUserId: string | null,
+): ConversationMemberRoleLabel | null {
+  const normalizedCurrentUserId = normalizeUserId(currentUserId);
+  if (normalizedCurrentUserId === null) {
+    return null;
+  }
+
+  const currentMember = conversation.activeMembers.find(
+    (member) => normalizeUserId(member.userId) === normalizedCurrentUserId,
+  );
+  return currentMember === undefined
+    ? null
+    : getConversationMemberRoleLabel(currentMember.role);
+}
+
+export function getDisplayedConversationMembers(
+  conversation: ConversationMembersSource,
+  currentUserId: string | null,
+): readonly ConversationMember[] {
+  const normalizedCurrentUserId = normalizeUserId(currentUserId);
+
+  return conversation.activeMembers
+    .map((member, serverIndex) => ({ member, serverIndex }))
+    .sort((left, right) => {
+      const priorityDifference =
+        memberDisplayPriority(left.member, normalizedCurrentUserId) -
+        memberDisplayPriority(right.member, normalizedCurrentUserId);
+      return priorityDifference || left.serverIndex - right.serverIndex;
+    })
+    .map(({ member }) => member);
+}
+
+function memberDisplayPriority(
+  member: ConversationMember,
+  normalizedCurrentUserId: string | null,
+): number {
+  if (getConversationMemberRoleLabel(member.role) === 'Owner') {
+    return 0;
+  }
+
+  return normalizedCurrentUserId !== null &&
+    normalizeUserId(member.userId) === normalizedCurrentUserId
+    ? 1
+    : 2;
+}
+
+function normalizeUserId(userId: string | null): string | null {
+  return userId === null ? null : normalizeConversationId(userId);
 }
