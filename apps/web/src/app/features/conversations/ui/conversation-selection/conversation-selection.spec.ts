@@ -125,11 +125,27 @@ describe('ConversationSelection', () => {
     fixture.detectChanges();
 
     const element = fixture.nativeElement as HTMLElement;
+    const informationButton = element.querySelector<HTMLButtonElement>(
+      '.selection__information-button',
+    )!;
+    expect(informationButton.getAttribute('aria-expanded')).toBe('false');
+    expect(element.textContent).not.toContain('peer@example.test');
+    informationButton.click();
+    fixture.detectChanges();
+
+    expect(informationButton.getAttribute('aria-expanded')).toBe('true');
     expect(element.textContent).toContain('peer-user');
     expect(element.textContent).toContain('peer@example.test');
-    expect(element.textContent).toContain('Phase 3.5');
+    expect(element.textContent).not.toContain('Messaging is coming next');
     expect(element.querySelector('[data-message]')).toBeNull();
     expect(element.querySelector('.selection__group-metadata')).toBeNull();
+
+    element
+      .querySelector<HTMLButtonElement>('.selection__information-header button')
+      ?.click();
+    fixture.detectChanges();
+    expect(element.querySelector('.selection__information-panel')).toBeNull();
+    expect(informationButton.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('renders group title, count, current role, and stable display ordering', async () => {
@@ -142,6 +158,8 @@ describe('ConversationSelection', () => {
     fixture.detectChanges();
 
     const element = fixture.nativeElement as HTMLElement;
+    element.querySelector<HTMLButtonElement>('.selection__information-button')?.click();
+    fixture.detectChanges();
     expect(element.textContent).toContain('Group conversation');
     expect(element.textContent).toContain('Project team');
     expect(element.textContent).toContain('3 members');
@@ -175,6 +193,10 @@ describe('ConversationSelection', () => {
     );
     fixture.detectChanges();
 
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('.selection__information-button')
+      ?.click();
+    fixture.detectChanges();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Group conversation');
     expect(text).toContain('1 member');

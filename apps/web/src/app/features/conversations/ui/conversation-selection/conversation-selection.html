@@ -1,4 +1,4 @@
-<section class="selection">
+<section class="selection" [class.selection--active]="conversation !== null">
   @if (selectedConversationId === null) {
     <div class="selection__empty">
       <p class="selection__eyebrow">Ready to chat</p>
@@ -33,39 +33,71 @@
         <p class="selection__eyebrow">{{ conversation.type }} conversation</p>
         <h2>{{ title() }}</h2>
       </div>
+      <button
+        class="selection__information-button"
+        type="button"
+        aria-label="Conversation information"
+        aria-controls="conversation-information-panel"
+        [attr.aria-expanded]="informationOpen()"
+        (click)="toggleInformation()"
+      >
+        <span class="selection__information-icon" aria-hidden="true">i</span>
+        <span>Information</span>
+      </button>
     </header>
 
-    @if (conversation.type === 'Group') {
-      <div class="selection__group-metadata" aria-label="Group conversation details">
-        <span>{{ memberCountLabel() }}</span>
-        @if (currentUserRoleLabel(); as currentUserRole) {
-          <span>Your role: {{ currentUserRole }}</span>
-        } @else {
-          <span>Your role is unavailable</span>
-        }
-      </div>
-    }
+    @if (informationOpen()) {
+      <button
+        class="selection__information-backdrop"
+        type="button"
+        aria-label="Close conversation information"
+        (click)="closeInformation()"
+      ></button>
+      <aside
+        id="conversation-information-panel"
+        class="selection__information-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="conversation-information-title"
+      >
+        <header class="selection__information-header">
+          <div>
+            <p class="selection__eyebrow">Conversation information</p>
+            <h2 id="conversation-information-title">{{ title() }}</h2>
+          </div>
+          <button type="button" aria-label="Close conversation information" (click)="closeInformation()">
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </header>
 
-    <section aria-labelledby="conversation-members-title">
-      <h3 id="conversation-members-title">Active members</h3>
-      <ul>
-        @for (member of displayedMembers(); track member.userId) {
-          <li>
-            <span class="selection__member-identity">
-              <strong>{{ member.username }}</strong>
-              <span>{{ member.email }}</span>
-            </span>
-            @if (conversation.type === 'Group') {
-              <span class="selection__member-role">{{ memberRoleLabel(member) }}</span>
+        @if (conversation.type === 'Group') {
+          <div class="selection__group-metadata" aria-label="Group conversation details">
+            <span>{{ memberCountLabel() }}</span>
+            @if (currentUserRoleLabel(); as currentUserRole) {
+              <span>Your role: {{ currentUserRole }}</span>
+            } @else {
+              <span>Your role is unavailable</span>
             }
-          </li>
+          </div>
         }
-      </ul>
-    </section>
 
-    <div class="selection__messaging-placeholder">
-      <h3>Messaging is coming next</h3>
-      <p>The message timeline and composer will be implemented in Phase 3.5.</p>
-    </div>
+        <section aria-labelledby="conversation-members-title">
+          <h3 id="conversation-members-title">Active members</h3>
+          <ul>
+            @for (member of displayedMembers(); track member.userId) {
+              <li>
+                <span class="selection__member-identity">
+                  <strong>{{ member.username }}</strong>
+                  <span>{{ member.email }}</span>
+                </span>
+                @if (conversation.type === 'Group') {
+                  <span class="selection__member-role">{{ memberRoleLabel(member) }}</span>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      </aside>
+    }
   }
 </section>

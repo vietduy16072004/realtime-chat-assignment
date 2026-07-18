@@ -1,0 +1,29 @@
+<form class="message-composer" (submit)="submit($event)">
+  <label for="text-message-draft">Message</label>
+  <div class="message-composer__row">
+    <textarea
+      id="text-message-draft"
+      rows="2"
+      [attr.maxlength]="maximumLength"
+      [value]="draft"
+      [disabled]="sending"
+      aria-describedby="text-message-hint"
+      placeholder="Write a message"
+      (input)="onDraftInput($event)"
+      (keydown)="onDraftKeydown($event)"
+    ></textarea>
+    <button type="submit" [disabled]="!canSubmit()">
+      {{ sending ? 'Sendingâ€¦' : 'Send' }}
+    </button>
+  </div>
+  <div id="text-message-hint" class="message-composer__hint">
+    <span>Enter to send · Shift+Enter for a new line · Up to {{ maximumLength }} characters.</span>
+    <span>{{ draft.length }} / {{ maximumLength }}</span>
+  </div>
+  @if (error) {
+    <div class="message-composer__error" role="alert">
+      <span>{{ error.message }}</span>
+      <button type="button" (click)="errorDismissed.emit()">Dismiss</button>
+    </div>
+  }
+</form>

@@ -10,12 +10,17 @@ import { App } from './app';
 import { routes } from './app.routes';
 import { AuthSessionService } from './core/auth/auth-session.service';
 import { AuthFacade } from './features/auth/data-access/auth.facade';
+import { ConversationMessagesFacade } from './features/conversations/data-access/conversation-messages.facade';
 import { ConversationsFacade } from './features/conversations/data-access/conversations.facade';
 
 describe('App', () => {
   let conversationsFacade: {
     loadConversations: ReturnType<typeof vi.fn>;
     setSelectedConversationId: ReturnType<typeof vi.fn>;
+    [key: string]: unknown;
+  };
+  let messagesFacade: {
+    setActiveConversationId: ReturnType<typeof vi.fn>;
     [key: string]: unknown;
   };
 
@@ -38,6 +43,23 @@ describe('App', () => {
       setSearchQuery: vi.fn(),
       setSelectedConversationId: vi.fn(),
       createDirectConversation: vi.fn(),
+    };
+    messagesFacade = {
+      activeConversationId: signal(null),
+      messages: signal([]),
+      loading: signal(false),
+      loadingOlder: signal(false),
+      sending: signal(false),
+      loadError: signal(null),
+      sendError: signal(null),
+      hasMore: signal(false),
+      connectionState: signal('connected'),
+      setActiveConversationId: vi.fn(),
+      retryInitialLoad: vi.fn(),
+      loadOlderMessages: vi.fn(),
+      sendText: vi.fn(),
+      clearSendError: vi.fn(),
+      retryConnection: vi.fn(),
     };
     await TestBed.configureTestingModule({
       imports: [App],
@@ -65,6 +87,10 @@ describe('App', () => {
         {
           provide: ConversationsFacade,
           useValue: conversationsFacade,
+        },
+        {
+          provide: ConversationMessagesFacade,
+          useValue: messagesFacade,
         },
       ],
     }).compileComponents();
@@ -115,6 +141,7 @@ describe('App', () => {
 
     expect(router.url).toBe(`/app/conversations/${conversationId}`);
     expect(conversationsFacade.setSelectedConversationId).toHaveBeenCalledWith(conversationId);
+    expect(messagesFacade.setActiveConversationId).toHaveBeenCalledWith(conversationId);
     expect(conversationsFacade.loadConversations).toHaveBeenCalledOnce();
   });
 
