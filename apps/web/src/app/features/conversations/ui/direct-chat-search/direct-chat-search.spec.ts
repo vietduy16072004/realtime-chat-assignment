@@ -25,6 +25,28 @@ describe('DirectChatSearch', () => {
     expect(element.querySelector('label')?.textContent).toContain('Search by username or email');
     expect(element.textContent).toContain('Enter at least 2 characters');
     expect(queries).toEqual(['al']);
+    expect(element.querySelector('[role="dialog"]')?.getAttribute('aria-modal')).toBe('true');
+  });
+
+  it('closes with Escape when idle and remains open while direct creation is pending', async () => {
+    await TestBed.configureTestingModule({ imports: [DirectChatSearch] }).compileComponents();
+    const fixture = TestBed.createComponent(DirectChatSearch);
+    let closes = 0;
+    fixture.componentInstance.closed.subscribe(() => (closes += 1));
+    fixture.detectChanges();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(closes).toBe(1);
+
+    fixture.componentRef.setInput('creatingTargetUserId', result.id);
+    fixture.detectChanges();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(closes).toBe(1);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        '.direct-search__close',
+      )?.disabled,
+    ).toBe(true);
   });
 
   it('does not render no-result while pending and only renders it after successful completion', async () => {

@@ -6,6 +6,7 @@ import {
 } from '../../data-access/conversation-messages.facade';
 import { maximumTextMessageLength } from '../../data-access/messages-api.service';
 import { acceptedImageTypes } from '../../models/image-file-validation';
+import { ConversationMessage } from '../../models/message.models';
 
 @Component({
   selector: 'app-text-message-composer',
@@ -22,6 +23,8 @@ export class TextMessageComposer {
   @Input() imageUploading = false;
   @Input() imageSending = false;
   @Input() imageError: MessagesFeatureError | null = null;
+  @Input() replyTarget: ConversationMessage | null = null;
+  @Input() canRetryText = false;
 
   @Output() readonly draftChanged = new EventEmitter<string>();
   @Output() readonly submitted = new EventEmitter<string>();
@@ -30,6 +33,8 @@ export class TextMessageComposer {
   @Output() readonly imageSubmitted = new EventEmitter<string>();
   @Output() readonly errorDismissed = new EventEmitter<void>();
   @Output() readonly imageErrorDismissed = new EventEmitter<void>();
+  @Output() readonly replyCancelled = new EventEmitter<void>();
+  @Output() readonly retryRequested = new EventEmitter<void>();
 
   readonly maximumLength = maximumTextMessageLength;
   readonly acceptedImageTypes = acceptedImageTypes;
@@ -74,6 +79,15 @@ export class TextMessageComposer {
     return sizeBytes < 1024 * 1024
       ? `${Math.max(1, Math.round(sizeBytes / 1024))} KB`
       : `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  replyLabel(): string {
+    const target = this.replyTarget;
+    if (!target) return '';
+    const sender = target.sender.username.trim() || target.sender.email.trim() || 'Unknown sender';
+    if (target.isDeleted) return `${sender}: Message deleted`;
+    if (target.type === 'Image') return `${sender}: Photo${target.text ? ` — ${target.text}` : ''}`;
+    return `${sender}: ${target.text ?? 'Message'}`;
   }
 
   dismissError(): void {

@@ -170,6 +170,13 @@ describe('MessagesApi', () => {
     request.flush({ ...messageFixture, text });
   });
 
+  it('sends a canonical reply target for text messages', () => {
+    service.sendTextMessage(conversationId, clientMessageId, 'Reply', messageId.toUpperCase()).subscribe();
+    const request = httpTesting.expectOne(`http://localhost:5157/api/conversations/${conversationId}/messages`);
+    expect(request.request.body.replyToMessageId).toBe(messageId);
+    request.flush({ ...messageFixture, replyTo: { id: messageId, senderId, senderUsername: 'sender', text: 'Hello', isDeleted: false, type: 'Text' } });
+  });
+
   it('uploads one image with the exact multipart field and no manual content type', () => {
     const file = pngFile();
     let response: MediaAssetResponse | undefined;
@@ -236,6 +243,47 @@ describe('MessagesApi', () => {
     expect(response).toEqual(imageMessage);
     httpTesting.expectNone(request.request.url);
   });
+
+  it('sends a canonical reply target for image messages', () => {
+    service.sendImageMessage(conversationId, clientMessageId, mediaAssetId, '', messageId).subscribe();
+    const request = httpTesting.expectOne(`http://localhost:5157/api/conversations/${conversationId}/messages/image`);
+    expect(request.request.body.replyToMessageId).toBe(messageId);
+    request.flush({ ...messageFixture, type: 'Image' });
+  });
+
+  it('edits text through the exact PATCH route and trimmed body', () => {
+    service.editTextMessage(conversationId.toUpperCase(), messageId.toUpperCase(), '  Updated  ').subscribe();
+    const request = httpTesting.expectOne(`http://localhost:5157/api/conversations/${conversationId}/messages/${messageId}`);
+    expect(request.request.method).toBe('PATCH');
+    expect(request.request.body).toEqual({ text: 'Updated' });
+    request.flush({ ...messageFixture, text: 'Updated', editedAt: '2026-07-18T10:01:00Z' });
+  });
+
+  it('deletes a message through the exact DELETE route with no body', () => {
+    service.deleteMessage(conversationId, messageId).subscribe();
+    const request = httpTesting.expectOne(`http://localhost:5157/api/conversations/${conversationId}/messages/${messageId}`);
+    expect(request.request.method).toBe('DELETE');
+    expect(request.request.body).toBeNull();
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('deletes only an unattached image through the authenticated API boundary', () => {
+    service.deleteUnattachedImage(mediaAssetId.toUpperCase()).subscribe();
+    const request = httpTesting.expectOne(`http://localhost:5157/api/media/images/${mediaAssetId}`);
+    expect(request.request.method).toBe('DELETE');
+    expect(request.request.url).not.toContain('minio');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it.each(['not-a-guid', '00000000-0000-0000-0000-000000000000'])(
+    'rejects invalid reply identity %s before HTTP',
+    (replyId) => {
+      let error: unknown;
+      service.sendTextMessage(conversationId, clientMessageId, 'Reply', replyId).subscribe({ error: (value) => error = value });
+      expect(error).toBeInstanceOf(RangeError);
+      httpTesting.expectNone((request) => request.url.includes('/messages'));
+    },
+  );
 
   it.each([
     ['not-a-guid', clientMessageId, mediaAssetId, 'conversation'],

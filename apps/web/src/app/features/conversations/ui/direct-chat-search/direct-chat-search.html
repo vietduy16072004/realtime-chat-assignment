@@ -1,7 +1,7 @@
 <section
   class="direct-search"
   role="dialog"
-  aria-modal="false"
+  aria-modal="true"
   aria-labelledby="direct-chat-search-title"
 >
   <header class="direct-search__header">
@@ -9,7 +9,13 @@
       <p class="direct-search__eyebrow">Direct chat</p>
       <h2 id="direct-chat-search-title">Find someone</h2>
     </div>
-    <button type="button" class="direct-search__close" (click)="closed.emit()" aria-label="Close user search">
+    <button
+      type="button"
+      class="direct-search__close"
+      [disabled]="createIsBusy()"
+      (click)="closed.emit()"
+      aria-label="Close user search"
+    >
       Close
     </button>
   </header>

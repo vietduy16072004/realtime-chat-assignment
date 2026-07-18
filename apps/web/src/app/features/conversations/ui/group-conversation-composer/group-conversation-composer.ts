@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   EventEmitter,
+  HostListener,
   Input,
   Output,
   ViewChild,
@@ -100,6 +101,13 @@ export class GroupConversationComposer implements AfterViewInit {
       title: this.title().trim(),
       memberUserIds: this.selectedMembers().map((member) => member.id),
     });
+  }
+
+  @HostListener('document:keydown.escape')
+  closeOnEscape(): void {
+    if (!this.creating) {
+      this.closed.emit();
+    }
   }
 
   private memberKey(userId: string): string {

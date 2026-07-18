@@ -1,0 +1,57 @@
+<section class="member-adder" aria-labelledby="member-adder-title">
+  <header>
+    <h3 id="member-adder-title">Add a member</h3>
+    <button type="button" [disabled]="adding()" (click)="closed.emit()">Cancel</button>
+  </header>
+
+  <label for="group-member-add-search">Find people</label>
+  <input
+    #searchInput
+    id="group-member-add-search"
+    type="search"
+    autocomplete="off"
+    placeholder="Search by username or email"
+    [value]="query"
+    [disabled]="adding()"
+    (input)="onQueryInput($event)"
+  />
+
+  <div class="member-adder__results" aria-live="polite">
+    @if (!queryIsSearchable()) {
+      <p>Enter at least 2 characters to search.</p>
+    } @else if (searching) {
+      <p>Searching users...</p>
+    } @else if (searchError) {
+      <div class="member-adder__error" role="alert">
+        <span>{{ searchError.message }}</span>
+        <button type="button" [disabled]="adding()" (click)="retrySearch.emit()">
+          Try again
+        </button>
+      </div>
+    } @else if (results.length === 0) {
+      <p>No eligible users found.</p>
+    } @else {
+      <ul aria-label="Eligible users">
+        @for (user of results; track user.id) {
+          <li>
+            <span>
+              <strong>{{ user.username }}</strong>
+              <small>{{ user.email }}</small>
+            </span>
+            <button
+              type="button"
+              [disabled]="adding()"
+              (click)="addMember.emit(user.id)"
+            >
+              {{ addingUserId === user.id ? 'Adding...' : 'Add' }}
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+
+  @if (addError) {
+    <p class="member-adder__error" role="alert">{{ addError.message }}</p>
+  }
+</section>

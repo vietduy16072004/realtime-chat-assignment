@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { SelectedImageAttachment } from '../../data-access/conversation-messages.facade';
 import { TextMessageComposer } from './text-message-composer';
+import { ConversationMessage } from '../../models/message.models';
 
 const selectedImage: SelectedImageAttachment = {
   file: new File(['image'], 'photo.png', { type: 'image/png' }),
@@ -112,6 +113,40 @@ describe('TextMessageComposer', () => {
     expect(element.textContent).toContain('Message could not be sent.');
     element.querySelector<HTMLButtonElement>('.message-composer__error button')?.click();
     expect(dismissed).toHaveBeenCalledOnce();
+  });
+
+  it('renders and cancels a reply target without changing the draft', () => {
+    const fixture = TestBed.createComponent(TextMessageComposer);
+    const cancelled = vi.fn();
+    fixture.componentInstance.replyCancelled.subscribe(cancelled);
+    fixture.componentRef.setInput('draft', 'Keep draft');
+    fixture.componentRef.setInput('replyTarget', {
+      id: '00000000-0000-0000-0000-000000000601', conversationId: '00000000-0000-0000-0000-000000000602',
+      clientMessageId: '00000000-0000-0000-0000-000000000603', type: 'Text',
+      sender: { userId: '00000000-0000-0000-0000-000000000604', username: 'peer', email: 'peer@example.test' },
+      text: 'Earlier', replyTo: null, createdAt: '2026-07-18T10:00:00Z', editedAt: null,
+      deletedAt: null, isDeleted: false, receiptSummary: { recipientCount: 1, deliveredCount: 0, readCount: 0 }, media: null,
+    } satisfies ConversationMessage);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('peer: Earlier');
+    element.querySelector<HTMLButtonElement>('.message-composer__reply button')?.click();
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(element.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe('Keep draft');
+  });
+
+  it('offers an explicit retry action only for an ambiguous text send', () => {
+    const fixture = TestBed.createComponent(TextMessageComposer);
+    const retry = vi.fn();
+    fixture.componentInstance.retryRequested.subscribe(retry);
+    fixture.componentRef.setInput('draft', 'Retry draft');
+    fixture.componentRef.setInput('canRetryText', true);
+    fixture.componentRef.setInput('error', { message: 'Offline.', category: 'network', status: 0 });
+    fixture.detectChanges();
+    const retryButton = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.message-composer__error button'))
+      .find((button) => button.textContent?.includes('Retry'));
+    retryButton?.click();
+    expect(retry).toHaveBeenCalledOnce();
   });
 
   it('exposes an accessible JPEG/PNG picker and emits the selected file', () => {

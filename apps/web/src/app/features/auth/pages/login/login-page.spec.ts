@@ -49,6 +49,19 @@ describe('LoginPage', () => {
     expect(element.querySelector<HTMLInputElement>('#password')?.autocomplete).toBe('current-password');
   });
 
+  it('associates validation messages with both login controls', () => {
+    fixture.componentInstance.form.markAllAsTouched();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelector('#login')?.getAttribute('aria-describedby')).toBe('login-error');
+    expect(element.querySelector('#login-error')?.textContent).toContain('email address or username');
+    expect(element.querySelector('#password')?.getAttribute('aria-describedby')).toBe(
+      'login-password-error',
+    );
+    expect(element.querySelector('#login-password-error')?.textContent).toContain('password');
+  });
+
   it('does not submit an invalid form', async () => {
     await fixture.componentInstance.submit();
     expect(login).not.toHaveBeenCalled();

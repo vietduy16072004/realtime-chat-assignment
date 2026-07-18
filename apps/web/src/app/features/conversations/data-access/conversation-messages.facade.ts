@@ -70,9 +70,19 @@ export class MessageOperationCancelledError extends Error {
 interface ActiveSendOperation {
   readonly conversationId: string;
   readonly normalizedText: string;
+  readonly replyToMessageId: string | null;
+  readonly clientMessageId: string;
   readonly sessionUserId: string;
   readonly token: object;
   readonly result: Promise<ConversationMessage>;
+}
+
+interface PendingTextRetry {
+  readonly conversationId: string;
+  readonly normalizedText: string;
+  readonly replyToMessageId: string | null;
+  readonly clientMessageId: string;
+  readonly sessionUserId: string;
 }
 
 export interface SelectedImageAttachment {
@@ -85,9 +95,19 @@ export interface SelectedImageAttachment {
 interface ActiveImageSendOperation {
   readonly conversationId: string;
   readonly normalizedCaption: string;
+  readonly replyToMessageId: string | null;
   readonly sessionUserId: string;
   readonly token: object;
   readonly result: Promise<ConversationMessage>;
+}
+
+interface ActiveMessageMutation {
+  readonly type: 'edit' | 'delete';
+  readonly conversationId: string;
+  readonly messageId: string;
+  readonly sessionUserId: string;
+  readonly token: object;
+  readonly result: Promise<ConversationMessage | void>;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -114,11 +134,22 @@ export class ConversationMessagesFacade {
   private readonly imageErrorState = signal<MessagesFeatureError | null>(null);
   private readonly nextCursorState = signal<string | null>(null);
   private readonly hasMoreState = signal(false);
+  private readonly replyTargetState = signal<ConversationMessage | null>(null);
+  private readonly editingMessageState = signal<ConversationMessage | null>(null);
+  private readonly editDraftState = signal('');
+  private readonly editLoadingState = signal(false);
+  private readonly editErrorState = signal<MessagesFeatureError | null>(null);
+  private readonly deleteTargetState = signal<ConversationMessage | null>(null);
+  private readonly deleteLoadingState = signal(false);
+  private readonly deleteErrorState = signal<MessagesFeatureError | null>(null);
+  private readonly cleanupWarningState = signal<MessagesFeatureError | null>(null);
+  private readonly textRetryAvailableState = signal(false);
 
   private readonly operationCancellation = new Subject<void>();
   private readonly receiptCancellation = new Subject<void>();
   private readonly selectedResyncCommands = new Subject<void>();
   private readonly listResyncCommands = new Subject<void>();
+  private readonly conversationRemovedSubject = new Subject<string>();
   private initialLoadSubscription: Subscription | null = null;
   private olderLoadSubscription: Subscription | null = null;
   private activeInitialLoadToken: object | null = null;
@@ -126,6 +157,9 @@ export class ConversationMessagesFacade {
   private activeSend: ActiveSendOperation | null = null;
   private activeImageValidationToken: object | null = null;
   private activeImageSend: ActiveImageSendOperation | null = null;
+  private pendingTextRetry: PendingTextRetry | null = null;
+  private activeMessageMutation: ActiveMessageMutation | null = null;
+  private readonly cleanupOperations = new Set<string>();
   private readonly receiptOperations = new Map<string, ReceiptOperation>();
   private sessionUserId: string | null = null;
 
@@ -143,7 +177,19 @@ export class ConversationMessagesFacade {
   readonly imageError = this.imageErrorState.asReadonly();
   readonly nextCursor = this.nextCursorState.asReadonly();
   readonly hasMore = this.hasMoreState.asReadonly();
+  readonly replyTarget = this.replyTargetState.asReadonly();
+  readonly editingMessage = this.editingMessageState.asReadonly();
+  readonly editDraft = this.editDraftState.asReadonly();
+  readonly editLoading = this.editLoadingState.asReadonly();
+  readonly editError = this.editErrorState.asReadonly();
+  readonly deleteTarget = this.deleteTargetState.asReadonly();
+  readonly deleteLoading = this.deleteLoadingState.asReadonly();
+  readonly deleteError = this.deleteErrorState.asReadonly();
+  readonly cleanupWarning = this.cleanupWarningState.asReadonly();
+  readonly textRetryAvailable = this.textRetryAvailableState.asReadonly();
   readonly connectionState = this.realtime.connectionState;
+  readonly presenceByUserId = this.realtime.presenceByUserId;
+  readonly conversationRemoved = this.conversationRemovedSubject.asObservable();
 
   constructor() {
     this.selectedResyncCommands
@@ -208,6 +254,7 @@ export class ConversationMessagesFacade {
       void this.realtime.setSession(null);
       this.selectedResyncCommands.complete();
       this.listResyncCommands.complete();
+      this.conversationRemovedSubject.complete();
       this.operationCancellation.complete();
       this.receiptCancellation.complete();
     });
@@ -282,6 +329,33 @@ export class ConversationMessagesFacade {
     }
   }
 
+  startReply(message: ConversationMessage): void {
+    if (!this.isMessageInActiveConversation(message)) {
+      return;
+    }
+    this.replyTargetState.set(message);
+    if (this.pendingTextRetry?.replyToMessageId !== normalizeConversationId(message.id)) {
+      this.pendingTextRetry = null;
+      this.textRetryAvailableState.set(false);
+    }
+    const selection = this.selectedImageState();
+    if (selection?.clientMessageId) {
+      this.selectedImageState.set({ ...selection, clientMessageId: null });
+    }
+  }
+
+  clearReply(): void {
+    this.replyTargetState.set(null);
+    if (this.pendingTextRetry?.replyToMessageId !== null) {
+      this.pendingTextRetry = null;
+      this.textRetryAvailableState.set(false);
+    }
+    const selection = this.selectedImageState();
+    if (selection?.clientMessageId) {
+      this.selectedImageState.set({ ...selection, clientMessageId: null });
+    }
+  }
+
   sendText(text: string): Promise<ConversationMessage> {
     const conversationId = this.activeConversationIdState();
     const sessionUserId = this.sessionUserId;
@@ -300,24 +374,42 @@ export class ConversationMessagesFacade {
     if (this.activeImageSend) {
       return this.rejectSendValidation('Wait for the image message to finish sending.');
     }
+    const replyToMessageId = normalizeConversationId(this.replyTargetState()?.id ?? '') ?? null;
     if (this.activeSend) {
       return this.activeSend.conversationId === conversationId &&
-        this.activeSend.normalizedText === normalizedText
+        this.activeSend.normalizedText === normalizedText &&
+        this.activeSend.replyToMessageId === replyToMessageId
         ? this.activeSend.result
         : Promise.reject(new RangeError('Another message is already being sent.'));
     }
 
-    const clientMessageId = normalizeConversationId(this.clientMessageIdFactory());
+    const reusable = this.pendingTextRetry;
+    const clientMessageId = reusable?.conversationId === conversationId &&
+      reusable.sessionUserId === sessionUserId &&
+      reusable.normalizedText === normalizedText &&
+      reusable.replyToMessageId === replyToMessageId
+      ? reusable.clientMessageId
+      : normalizeConversationId(this.clientMessageIdFactory());
     if (!clientMessageId) {
       return this.rejectSendValidation('A valid client message id could not be generated.');
     }
+
+    const retry: PendingTextRetry = {
+      conversationId,
+      normalizedText,
+      replyToMessageId,
+      clientMessageId,
+      sessionUserId,
+    };
+    this.pendingTextRetry = retry;
+    this.textRetryAvailableState.set(false);
 
     const token = {};
     this.sendingState.set(true);
     this.sendErrorState.set(null);
     const result = firstValueFrom(
       this.messagesApi
-        .sendTextMessage(conversationId, clientMessageId, normalizedText)
+        .sendTextMessage(conversationId, clientMessageId, normalizedText, replyToMessageId)
         .pipe(takeUntil(this.operationCancellation), defaultIfEmpty(messageOperationCancelled)),
     )
       .then((outcome) => {
@@ -325,6 +417,9 @@ export class ConversationMessagesFacade {
           throw new MessageOperationCancelledError();
         }
         if (this.isSendCurrent(token, conversationId, sessionUserId)) {
+          this.pendingTextRetry = null;
+          this.textRetryAvailableState.set(false);
+          this.replyTargetState.set(null);
           this.messagesState.set(mergeMessages(this.messagesState(), [outcome]));
           this.conversations.reloadConversations();
         }
@@ -335,7 +430,11 @@ export class ConversationMessagesFacade {
           !(error instanceof MessageOperationCancelledError) &&
           this.isSendCurrent(token, conversationId, sessionUserId)
         ) {
-          this.sendErrorState.set(toFeatureError(error, 'The message could not be sent.'));
+          if (!isAmbiguousSendError(error)) {
+            this.pendingTextRetry = null;
+          }
+          this.textRetryAvailableState.set(this.pendingTextRetry !== null);
+          this.sendErrorState.set(toSendFeatureError(error));
         }
         throw error;
       })
@@ -346,7 +445,185 @@ export class ConversationMessagesFacade {
         }
       });
 
-    this.activeSend = { conversationId, normalizedText, sessionUserId, token, result };
+    this.activeSend = {
+      conversationId,
+      normalizedText,
+      replyToMessageId,
+      clientMessageId,
+      sessionUserId,
+      token,
+      result,
+    };
+    return result;
+  }
+
+  retryText(): Promise<ConversationMessage> {
+    const retry = this.pendingTextRetry;
+    if (!retry || retry.conversationId !== this.activeConversationIdState() ||
+      retry.sessionUserId !== this.sessionUserId) {
+      return this.rejectSendValidation('There is no message waiting to be retried.');
+    }
+    const currentReplyId = normalizeConversationId(this.replyTargetState()?.id ?? '') ?? null;
+    if (currentReplyId !== retry.replyToMessageId) {
+      return this.rejectSendValidation('The reply target changed. Send this as a new message.');
+    }
+    return this.sendText(retry.normalizedText);
+  }
+
+  beginEdit(message: ConversationMessage): void {
+    if (!this.canMutateMessage(message, true)) {
+      return;
+    }
+    this.deleteTargetState.set(null);
+    this.deleteErrorState.set(null);
+    this.editingMessageState.set(message);
+    this.editDraftState.set(message.text ?? '');
+    this.editErrorState.set(null);
+  }
+
+  setEditDraft(value: string): void {
+    if (!this.editLoadingState()) {
+      this.editDraftState.set(value);
+      this.editErrorState.set(null);
+    }
+  }
+
+  cancelEdit(): void {
+    if (this.editLoadingState()) {
+      return;
+    }
+    this.clearEditState();
+  }
+
+  saveEdit(): Promise<ConversationMessage> {
+    const target = this.editingMessageState();
+    const conversationId = this.activeConversationIdState();
+    const sessionUserId = this.sessionUserId;
+    if (!target || !conversationId || !sessionUserId || !this.canMutateMessage(target, true)) {
+      return this.rejectEditValidation('This message is no longer available to edit.');
+    }
+    const messageId = normalizeConversationId(target.id);
+    const normalizedText = this.editDraftState().trim();
+    if (!messageId || !normalizedText || normalizedText.length > 4_000) {
+      return this.rejectEditValidation('Edited text must contain between 1 and 4000 characters.');
+    }
+    if (normalizedText === target.text) {
+      return this.rejectEditValidation('Change the message before saving.');
+    }
+    if (this.activeMessageMutation) {
+      return this.activeMessageMutation.type === 'edit' &&
+        this.activeMessageMutation.messageId === messageId
+        ? this.activeMessageMutation.result as Promise<ConversationMessage>
+        : Promise.reject(new RangeError('Another message action is in progress.'));
+    }
+
+    const token = {};
+    this.editLoadingState.set(true);
+    this.editErrorState.set(null);
+    const result = firstValueFrom(
+      this.messagesApi.editTextMessage(conversationId, messageId, normalizedText).pipe(
+        takeUntil(this.operationCancellation),
+        defaultIfEmpty(messageOperationCancelled),
+      ),
+    )
+      .then((outcome) => {
+        if (outcome === messageOperationCancelled) throw new MessageOperationCancelledError();
+        if (this.isMessageMutationCurrent(token, conversationId, sessionUserId)) {
+          this.messagesState.set(mergeMessages(this.messagesState(), [outcome]));
+          this.conversations.reloadConversations();
+          this.clearEditState();
+        }
+        return outcome;
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof MessageOperationCancelledError) &&
+          this.isMessageMutationCurrent(token, conversationId, sessionUserId)) {
+          this.editErrorState.set(toMessageActionError(error, 'The message could not be edited.'));
+          this.handleMutationAccessError(error, conversationId);
+        }
+        throw error;
+      })
+      .finally(() => {
+        if (this.isMessageMutationCurrent(token, conversationId, sessionUserId)) {
+          this.activeMessageMutation = null;
+          this.editLoadingState.set(false);
+        }
+      });
+
+    this.activeMessageMutation = {
+      type: 'edit', conversationId, messageId, sessionUserId, token, result,
+    };
+    return result;
+  }
+
+  requestDelete(message: ConversationMessage): void {
+    if (!this.canMutateMessage(message, false)) {
+      return;
+    }
+    this.clearEditState();
+    this.deleteTargetState.set(message);
+    this.deleteErrorState.set(null);
+  }
+
+  cancelDelete(): void {
+    if (!this.deleteLoadingState()) {
+      this.clearDeleteState();
+    }
+  }
+
+  confirmDelete(): Promise<void> {
+    const target = this.deleteTargetState();
+    const conversationId = this.activeConversationIdState();
+    const sessionUserId = this.sessionUserId;
+    if (!target || !conversationId || !sessionUserId || !this.canMutateMessage(target, false)) {
+      return this.rejectDeleteValidation('This message is no longer available to delete.');
+    }
+    const messageId = normalizeConversationId(target.id);
+    if (!messageId) {
+      return this.rejectDeleteValidation('A valid message id is required.');
+    }
+    if (this.activeMessageMutation) {
+      return this.activeMessageMutation.type === 'delete' &&
+        this.activeMessageMutation.messageId === messageId
+        ? this.activeMessageMutation.result as Promise<void>
+        : Promise.reject(new RangeError('Another message action is in progress.'));
+    }
+
+    const token = {};
+    this.deleteLoadingState.set(true);
+    this.deleteErrorState.set(null);
+    const result = firstValueFrom(
+      this.messagesApi.deleteMessage(conversationId, messageId).pipe(
+        takeUntil(this.operationCancellation),
+        defaultIfEmpty(messageOperationCancelled),
+      ),
+    )
+      .then((outcome) => {
+        if (outcome === messageOperationCancelled) throw new MessageOperationCancelledError();
+        if (this.isMessageMutationCurrent(token, conversationId, sessionUserId)) {
+          this.clearDeleteState();
+          this.startInitialLoad(true);
+          this.conversations.reloadConversations();
+        }
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof MessageOperationCancelledError) &&
+          this.isMessageMutationCurrent(token, conversationId, sessionUserId)) {
+          this.deleteErrorState.set(toMessageActionError(error, 'The message could not be deleted.'));
+          this.handleMutationAccessError(error, conversationId);
+        }
+        throw error;
+      })
+      .finally(() => {
+        if (this.isMessageMutationCurrent(token, conversationId, sessionUserId)) {
+          this.activeMessageMutation = null;
+          this.deleteLoadingState.set(false);
+        }
+      });
+
+    this.activeMessageMutation = {
+      type: 'delete', conversationId, messageId, sessionUserId, token, result,
+    };
     return result;
   }
 
@@ -385,6 +662,9 @@ export class ConversationMessagesFacade {
         clientMessageId: null,
       });
       if (previous) {
+        if (previous.uploadedAsset) {
+          this.cleanupUploadedAsset(previous.uploadedAsset.id);
+        }
         this.objectUrls.revoke(previous.previewUrl);
       }
     } catch {
@@ -407,7 +687,7 @@ export class ConversationMessagesFacade {
     if (this.activeImageSend) {
       return;
     }
-    this.releaseSelectedImage();
+    this.releaseSelectedImage(true);
     this.imageErrorState.set(null);
   }
 
@@ -423,6 +703,7 @@ export class ConversationMessagesFacade {
     }
 
     const normalizedCaption = caption.trim();
+    const replyToMessageId = normalizeConversationId(this.replyTargetState()?.id ?? '') ?? null;
     if (normalizedCaption.length > 4_000) {
       return this.rejectImageSend('Image captions cannot exceed 4000 characters.');
     }
@@ -431,7 +712,8 @@ export class ConversationMessagesFacade {
     }
     if (this.activeImageSend) {
       return this.activeImageSend.conversationId === conversationId &&
-        this.activeImageSend.normalizedCaption === normalizedCaption
+        this.activeImageSend.normalizedCaption === normalizedCaption &&
+        this.activeImageSend.replyToMessageId === replyToMessageId
         ? this.activeImageSend.result
         : Promise.reject(new RangeError('Another image message is already being sent.'));
     }
@@ -466,6 +748,8 @@ export class ConversationMessagesFacade {
           if (currentSelection?.previewUrl === preparedSelection.previewUrl) {
             this.selectedImageState.set({ ...currentSelection, uploadedAsset: asset });
           }
+        } else {
+          this.cleanupUploadedAsset(asset.id);
         }
       }
 
@@ -476,7 +760,13 @@ export class ConversationMessagesFacade {
       }
       const outcome = await firstValueFrom(
         this.messagesApi
-          .sendImageMessage(conversationId, clientMessageId, asset.id, normalizedCaption)
+          .sendImageMessage(
+            conversationId,
+            clientMessageId,
+            asset.id,
+            normalizedCaption,
+            replyToMessageId,
+          )
           .pipe(takeUntil(this.operationCancellation), defaultIfEmpty(messageOperationCancelled)),
       );
       if (outcome === messageOperationCancelled) {
@@ -485,7 +775,8 @@ export class ConversationMessagesFacade {
       if (this.isImageSendCurrent(token, conversationId, sessionUserId)) {
         this.messagesState.set(mergeMessages(this.messagesState(), [outcome]));
         this.conversations.reloadConversations();
-        this.releaseSelectedImage();
+        this.replyTargetState.set(null);
+        this.releaseSelectedImage(false);
       }
       return outcome;
     })()
@@ -511,7 +802,14 @@ export class ConversationMessagesFacade {
         }
       });
 
-    this.activeImageSend = { conversationId, normalizedCaption, sessionUserId, token, result };
+    this.activeImageSend = {
+      conversationId,
+      normalizedCaption,
+      replyToMessageId,
+      sessionUserId,
+      token,
+      result,
+    };
     return result;
   }
 
@@ -582,6 +880,7 @@ export class ConversationMessagesFacade {
           this.messagesState.set(
             preserveExisting ? mergeMessages(this.messagesState(), page.items) : mergeMessages([], page.items),
           );
+          this.reconcileActionTargets();
           if (!preserveExisting || this.nextCursorState() === null) {
             this.nextCursorState.set(page.nextCursor);
             this.hasMoreState.set(page.hasMore);
@@ -589,6 +888,10 @@ export class ConversationMessagesFacade {
         },
         error: (error: unknown) => {
           if (this.isInitialLoadCurrent(token, conversationId, sessionUserId)) {
+            if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+              this.clearConversationAccess(conversationId);
+              return;
+            }
             this.loadErrorState.set(toFeatureError(error, 'Messages could not be loaded.'));
           }
         },
@@ -607,6 +910,21 @@ export class ConversationMessagesFacade {
   private handleRealtimeNotification(notification: ChatRealtimeNotification): void {
     if (notification.sessionUserId !== this.sessionUserId) {
       return;
+    }
+
+    if (notification.eventName === 'conversation.removed') {
+      this.clearConversationAccess(notification.conversationId);
+      return;
+    }
+
+    if (notification.eventName === 'message.deleted' && notification.messageId) {
+      const deletedMessageId = normalizeConversationId(notification.messageId);
+      if (deletedMessageId && normalizeConversationId(this.editingMessageState()?.id ?? '') === deletedMessageId) {
+        this.clearEditState();
+      }
+      if (deletedMessageId && normalizeConversationId(this.deleteTargetState()?.id ?? '') === deletedMessageId) {
+        this.clearDeleteState();
+      }
     }
 
     if (
@@ -673,6 +991,14 @@ export class ConversationMessagesFacade {
 
     operation.inFlight = true;
     void this.processReceipt(operation);
+  }
+
+  private clearConversationAccess(conversationId: string): void {
+    this.listResyncCommands.next();
+    if (conversationId !== this.activeConversationIdState()) return;
+    this.setActiveConversationId(null);
+    this.conversations.setSelectedConversationId(null);
+    this.conversationRemovedSubject.next(conversationId);
   }
 
   private async processReceipt(operation: ReceiptOperation): Promise<void> {
@@ -793,6 +1119,83 @@ export class ConversationMessagesFacade {
     );
   }
 
+  private isMessageMutationCurrent(
+    token: object,
+    conversationId: string,
+    sessionUserId: string,
+  ): boolean {
+    return (
+      this.activeMessageMutation?.token === token &&
+      this.activeConversationIdState() === conversationId &&
+      this.isSessionCurrent(sessionUserId)
+    );
+  }
+
+  private isMessageInActiveConversation(message: ConversationMessage): boolean {
+    return normalizeConversationId(message.conversationId) === this.activeConversationIdState();
+  }
+
+  private canMutateMessage(message: ConversationMessage, editOnly: boolean): boolean {
+    const senderId = normalizeConversationId(message.sender.userId);
+    const typeAllowed = editOnly ? message.type === 'Text' : message.type === 'Text' || message.type === 'Image';
+    return this.isMessageInActiveConversation(message) &&
+      senderId !== null &&
+      senderId === this.sessionUserId &&
+      !message.isDeleted &&
+      typeAllowed;
+  }
+
+  private reconcileActionTargets(): void {
+    const byId = new Map(
+      this.messagesState().map((message) => [normalizeConversationId(message.id), message] as const),
+    );
+    const replyId = normalizeConversationId(this.replyTargetState()?.id ?? '');
+    if (replyId) {
+      this.replyTargetState.set(byId.get(replyId) ?? null);
+    }
+    const editId = normalizeConversationId(this.editingMessageState()?.id ?? '');
+    if (editId) {
+      const current = byId.get(editId);
+      if (!current || !this.canMutateMessage(current, true)) this.clearEditState();
+      else this.editingMessageState.set(current);
+    }
+    const deleteId = normalizeConversationId(this.deleteTargetState()?.id ?? '');
+    if (deleteId) {
+      const current = byId.get(deleteId);
+      if (!current || !this.canMutateMessage(current, false)) this.clearDeleteState();
+      else this.deleteTargetState.set(current);
+    }
+  }
+
+  private clearEditState(): void {
+    this.editingMessageState.set(null);
+    this.editDraftState.set('');
+    this.editErrorState.set(null);
+  }
+
+  private clearDeleteState(): void {
+    this.deleteTargetState.set(null);
+    this.deleteErrorState.set(null);
+  }
+
+  private rejectEditValidation(message: string): Promise<never> {
+    const error = new RangeError(message);
+    this.editErrorState.set(toFeatureError(error, message));
+    return Promise.reject(error);
+  }
+
+  private rejectDeleteValidation(message: string): Promise<never> {
+    const error = new RangeError(message);
+    this.deleteErrorState.set(toFeatureError(error, message));
+    return Promise.reject(error);
+  }
+
+  private handleMutationAccessError(error: unknown, conversationId: string): void {
+    if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+      this.clearConversationAccess(conversationId);
+    }
+  }
+
   private cancelInitialLoad(): void {
     const subscription = this.initialLoadSubscription;
     this.activeInitialLoadToken = null;
@@ -810,13 +1213,18 @@ export class ConversationMessagesFacade {
     olderSubscription?.unsubscribe();
     this.loadingOlderState.set(false);
     this.activeSend = null;
+    this.pendingTextRetry = null;
+    this.textRetryAvailableState.set(false);
     this.sendingState.set(false);
     this.activeImageValidationToken = null;
     this.imageValidatingState.set(false);
     this.activeImageSend = null;
+    this.activeMessageMutation = null;
+    this.editLoadingState.set(false);
+    this.deleteLoadingState.set(false);
     this.imageUploadingState.set(false);
     this.imageSendingState.set(false);
-    this.releaseSelectedImage();
+    this.releaseSelectedImage(true);
   }
 
   private clearTimelineState(): void {
@@ -827,16 +1235,42 @@ export class ConversationMessagesFacade {
     this.loadErrorState.set(null);
     this.sendErrorState.set(null);
     this.imageErrorState.set(null);
+    this.replyTargetState.set(null);
+    this.clearEditState();
+    this.clearDeleteState();
+    this.cleanupWarningState.set(null);
     this.nextCursorState.set(null);
     this.hasMoreState.set(false);
   }
 
-  private releaseSelectedImage(): void {
+  private releaseSelectedImage(cleanup: boolean): void {
     const selection = this.selectedImageState();
     this.selectedImageState.set(null);
     if (selection) {
+      if (cleanup && selection.uploadedAsset) {
+        this.cleanupUploadedAsset(selection.uploadedAsset.id);
+      }
       this.objectUrls.revoke(selection.previewUrl);
     }
+  }
+
+  private cleanupUploadedAsset(assetId: string): void {
+    const normalizedAssetId = normalizeConversationId(assetId);
+    if (!normalizedAssetId || this.cleanupOperations.has(normalizedAssetId)) return;
+    this.cleanupOperations.add(normalizedAssetId);
+    void firstValueFrom(this.messagesApi.deleteUnattachedImage(normalizedAssetId))
+      .catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 404) return;
+        if (error instanceof ApiError && error.status === 409) {
+          this.listResyncCommands.next();
+          if (this.activeConversationIdState()) this.selectedResyncCommands.next();
+          return;
+        }
+        this.cleanupWarningState.set(
+          toFeatureError(error, 'The unused image could not be cleaned up automatically.'),
+        );
+      })
+      .finally(() => this.cleanupOperations.delete(normalizedAssetId));
   }
 }
 
@@ -871,4 +1305,34 @@ function toFeatureError(error: unknown, fallbackMessage: string): MessagesFeatur
     return { message: error.message, category: 'validation', status: null };
   }
   return { message: fallbackMessage, category: 'unexpected', status: null };
+}
+
+function isAmbiguousSendError(error: unknown): boolean {
+  return !(error instanceof ApiError) ||
+    error.category === 'network' ||
+    error.category === 'unavailable' ||
+    error.category === 'server' ||
+    (error.status !== null && error.status >= 500);
+}
+
+function toSendFeatureError(error: unknown): MessagesFeatureError {
+  if (error instanceof ApiError && error.status === 409) {
+    return {
+      message: 'This retry identity conflicts with another message. Review the draft before sending again.',
+      category: 'conflict',
+      status: 409,
+    };
+  }
+  return toFeatureError(error, 'The message could not be sent.');
+}
+
+function toMessageActionError(error: unknown, fallbackMessage: string): MessagesFeatureError {
+  if (error instanceof ApiError && error.status === 409) {
+    return {
+      message: 'The message changed before this action completed. Refresh and try again.',
+      category: 'conflict',
+      status: 409,
+    };
+  }
+  return toFeatureError(error, fallbackMessage);
 }

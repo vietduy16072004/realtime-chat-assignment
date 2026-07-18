@@ -1,9 +1,20 @@
 # Realtime Chat Web
 
-The web client is an Angular 21 standalone application. It provides typed configuration, a
-normal-user HTTP boundary, authentication and session restoration, consistent API errors, guarded
-routing, and a responsive application shell. Conversation and realtime product features are not
-implemented yet.
+The web client is an Angular 21 standalone application. It provides authentication and session
+restoration, direct and group conversations, canonical conversation URLs, text and image messaging,
+SignalR realtime delivery, read/unread receipts, and responsive desktop/mobile layouts.
+
+## Features
+
+- Normal-user registration, login, refresh-session restoration, and logout.
+- Direct-conversation search/create, multi-member group creation, and owner-only member addition
+  from the conversation Information drawer.
+- Refresh-safe `/app/conversations/:conversationId` navigation with browser Back/Forward support.
+- Cursor-based message history, text sending, Enter-to-send, and Shift+Enter newline behavior.
+- Authenticated SignalR notifications followed by REST resynchronization for server truth.
+- Delivered/read receipt handling, sidebar previews, timestamps, and unread badges.
+- JPEG/PNG selection, validation, local preview, backend upload, image sending, and full preview.
+- Responsive conversation list, timeline, composer, dialogs, and information drawer.
 
 ## Architecture
 
@@ -15,8 +26,10 @@ Source is organized feature-first:
   coordinator, and the scoped token/refresh interceptors.
 - `src/app/core/guards`: initialization-aware auth/guest guards and safe internal return URLs.
 - `src/app/core/layout`: the application-wide responsive shell.
-- `src/app/features/auth`: normal-user API data access, facade, transport models, and standalone
-  login, registration, and authenticated placeholder pages.
+- `src/app/features/auth`: normal-user API data access, facade, transport models, login, and
+  registration pages.
+- `src/app/features/conversations`: conversation/message models, REST data access, feature state,
+  canonical routing, SignalR notifications, and presentational workspace components.
 - `src/environments`: build-time development and production values. Components must not import
   these files directly; configuration is consumed through Angular dependency injection.
 
@@ -54,8 +67,10 @@ Development endpoints:
 - Health: <http://localhost:5157/api/health>
 - SignalR hub: <http://localhost:5157/hubs/chat>
 
-The backend must be started separately. Angular does not start the API, PostgreSQL, MinIO, Docker,
-or n8n.
+The backend must be started separately at `http://localhost:5157`. PostgreSQL is required for API
+state. Image features also require private MinIO storage; its local S3 endpoint is
+`http://localhost:9000` and console is `http://localhost:9001`. Angular does not start the API,
+PostgreSQL, MinIO, Docker, or n8n.
 
 ## Build and test
 
@@ -73,7 +88,8 @@ configuration; a runtime JSON configuration loader is not included.
 Normal-user authentication routes are:
 
 - `/auth/login` and `/auth/register`, available only to anonymous users.
-- `/app`, available only to an authenticated user.
+- `/app`, the authenticated conversation workspace with no selected conversation.
+- `/app/conversations/:conversationId`, the canonical authenticated conversation URL.
 
 The guards wait for startup restoration. An anonymous request for a protected route is redirected
 to login with a validated internal `returnUrl`; external, protocol-relative, malformed, and auth-loop
@@ -107,3 +123,34 @@ token when that session ends. It is not protection against XSS: script executing
 read the refresh token. A secure HttpOnly-cookie or BFF design requires backend changes and is
 outside this phase. The application does not use `localStorage`, store passwords or access tokens in
 browser storage, call the Integration API, or access MinIO directly.
+
+## Realtime and media verification
+
+Use two separate browser profiles and two normal accounts. Open the same direct or group
+conversation, send text and image messages in both directions, and verify immediate timeline,
+sidebar, and unread updates without refreshing. Briefly disconnect one browser and reconnect it to
+confirm that REST resynchronization restores missed messages without duplicates.
+
+JPEG and PNG uploads go to `POST /api/media/images`; rendered image bytes are loaded from the
+authenticated `/api/media/images/{mediaAssetId}/content` endpoint. PostgreSQL stores message/media
+metadata while MinIO stores normalized image bytes. The browser never calls MinIO directly and must
+never receive storage credentials, object keys, or privileged Integration API headers.
+
+## Conversation product lifecycle
+
+The workspace supports owner group rename/add/remove/transfer operations and member leave, replies
+to text or image messages, sender-only text editing, sender-only soft deletion of text/images, and
+receipt summaries sourced from REST. SignalR events are notifications only: message, receipt, group,
+and reconnect events coalesce into authoritative REST resynchronization.
+
+Presence has no snapshot endpoint. Every peer starts as **Status unknown**; transition-only
+`presence.changed` events set Online or Offline, and reconnect/logout/user switch clears observed
+state back to Unknown. Multi-tab status follows the backend first-connection/final-disconnect rules.
+The current presence registry is single-instance and in-memory, so it is not a distributed presence
+guarantee.
+
+Cancelled uploaded-but-unattached images are deleted best-effort through the normal authenticated
+API. A timeout after send remains retryable with the same client message identity; an attached-media
+conflict triggers REST resynchronization instead of a destructive retry. Runtime verification should
+cover two-browser reply/edit/delete/receipt updates, group rename and rejoin, reconnect recovery,
+responsive keyboard/focus behavior, and media cancellation without direct storage traffic.

@@ -12,9 +12,12 @@
         formControlName="login"
         autocomplete="username"
         [attr.aria-invalid]="form.controls.login.invalid && form.controls.login.touched"
+        [attr.aria-describedby]="
+          form.controls.login.invalid && form.controls.login.touched ? 'login-error' : null
+        "
       />
       @if (form.controls.login.invalid && form.controls.login.touched) {
-        <p class="field__error">Enter your email address or username.</p>
+        <p class="field__error" id="login-error">Enter your email address or username.</p>
       }
     </div>
 
@@ -26,9 +29,12 @@
         formControlName="password"
         autocomplete="current-password"
         [attr.aria-invalid]="form.controls.password.invalid && form.controls.password.touched"
+        [attr.aria-describedby]="
+          form.controls.password.invalid && form.controls.password.touched ? 'login-password-error' : null
+        "
       />
       @if (form.controls.password.invalid && form.controls.password.touched) {
-        <p class="field__error">Enter your password.</p>
+        <p class="field__error" id="login-password-error">Enter your password.</p>
       }
     </div>
 

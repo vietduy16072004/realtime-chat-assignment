@@ -6,7 +6,7 @@ import {
   provideRouter,
   Router,
 } from '@angular/router';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { vi } from 'vitest';
 
 import { AuthFacade } from '../../../auth/data-access/auth.facade';
@@ -99,12 +99,20 @@ function createFacadeFake() {
   const selectedConversation = signal<ConversationSummary | null>(null);
   const searchQuery = signal('');
   const searchResults = signal<readonly UserSearchResult[]>([]);
+  const eligibleGroupMemberSearchResults = signal<readonly UserSearchResult[]>([]);
   const searching = signal(false);
   const searchError = signal<ReturnType<ConversationsFacade['searchError']>>(null);
   const creatingDirectForUserId = signal<string | null>(null);
   const createDirectError = signal<ReturnType<ConversationsFacade['createDirectError']>>(null);
   const creatingGroup = signal(false);
   const createGroupError = signal<ReturnType<ConversationsFacade['createGroupError']>>(null);
+  const addingGroupMemberUserId = signal<string | null>(null);
+  const addGroupMemberError = signal<ReturnType<ConversationsFacade['addGroupMemberError']>>(null);
+  const removingUserId = signal<string | null>(null);
+  const transferTargetUserId = signal<string | null>(null);
+  const leaveGroupLoading = signal(false);
+  const groupManagementError = signal<ReturnType<ConversationsFacade['groupManagementError']>>(null);
+  const renameGroupLoading = signal(false);
 
   return {
     conversations,
@@ -114,12 +122,20 @@ function createFacadeFake() {
     selectedConversation,
     searchQuery,
     searchResults,
+    eligibleGroupMemberSearchResults,
     searching,
     searchError,
     creatingDirectForUserId,
     createDirectError,
     creatingGroup,
     createGroupError,
+    addingGroupMemberUserId,
+    addGroupMemberError,
+    removingUserId,
+    transferTargetUserId,
+    leaveGroupLoading,
+    groupManagementError,
+    renameGroupLoading,
     loadConversations: vi.fn(),
     reloadConversations: vi.fn(),
     clearSearch: vi.fn(() => {
@@ -130,10 +146,18 @@ function createFacadeFake() {
     setSelectedConversationId: vi.fn((id: string | null) => selectedConversationId.set(id)),
     createDirectConversation: vi.fn(async () => detail),
     createGroupConversation: vi.fn(async () => groupDetail),
+    addGroupMember: vi.fn(async () => groupDetail),
+    clearAddGroupMemberError: vi.fn(() => addGroupMemberError.set(null)),
+    removeGroupMember: vi.fn(async () => groupDetail),
+    transferGroupOwnership: vi.fn(async () => groupDetail),
+    leaveGroup: vi.fn(async () => undefined),
+    renameGroup: vi.fn(async () => groupDetail),
+    clearGroupManagementError: vi.fn(() => groupManagementError.set(null)),
   };
 }
 
 function createMessagesFacadeFake() {
+  const conversationRemoved = new Subject<string>();
   const activeConversationId = signal<string | null>(null);
   const messages = signal<readonly ConversationMessage[]>([]);
   const loading = signal(false);
@@ -148,6 +172,16 @@ function createMessagesFacadeFake() {
   const imageError = signal<ReturnType<ConversationMessagesFacade['imageError']>>(null);
   const hasMore = signal(false);
   const connectionState = signal<RealtimeConnectionState>('connected');
+  const replyTarget = signal<ConversationMessage | null>(null);
+  const editingMessage = signal<ConversationMessage | null>(null);
+  const editDraft = signal('');
+  const editLoading = signal(false);
+  const editError = signal(null);
+  const deleteTarget = signal<ConversationMessage | null>(null);
+  const deleteLoading = signal(false);
+  const deleteError = signal(null);
+  const textRetryAvailable = signal(false);
+  const presenceByUserId = signal({});
 
   return {
     activeConversationId,
@@ -164,10 +198,32 @@ function createMessagesFacadeFake() {
     imageError,
     hasMore,
     connectionState,
+    replyTarget,
+    editingMessage,
+    editDraft,
+    editLoading,
+    editError,
+    deleteTarget,
+    deleteLoading,
+    deleteError,
+    textRetryAvailable,
+    presenceByUserId,
+    conversationRemoved: conversationRemoved.asObservable(),
+    emitConversationRemoved: (conversationId: string) => conversationRemoved.next(conversationId),
     setActiveConversationId: vi.fn((id: string | null) => activeConversationId.set(id)),
     retryInitialLoad: vi.fn(),
     loadOlderMessages: vi.fn(),
     sendText: vi.fn(async () => undefined),
+    retryText: vi.fn(async () => undefined),
+    startReply: vi.fn((message: ConversationMessage) => replyTarget.set(message)),
+    clearReply: vi.fn(() => replyTarget.set(null)),
+    beginEdit: vi.fn((message: ConversationMessage) => editingMessage.set(message)),
+    setEditDraft: vi.fn((value: string) => editDraft.set(value)),
+    cancelEdit: vi.fn(() => editingMessage.set(null)),
+    saveEdit: vi.fn(async () => undefined),
+    requestDelete: vi.fn((message: ConversationMessage) => deleteTarget.set(message)),
+    cancelDelete: vi.fn(() => deleteTarget.set(null)),
+    confirmDelete: vi.fn(async () => undefined),
     selectImage: vi.fn(async () => undefined),
     removeSelectedImage: vi.fn(() => selectedImage.set(null)),
     sendImage: vi.fn(async () => undefined),
@@ -283,6 +339,33 @@ describe('ConversationWorkspacePage', () => {
     expect(facade.clearSearch).toHaveBeenCalledOnce();
   });
 
+  it('uses an accessible backdrop to close an idle composer and locks it during creation', async () => {
+    const facade = createFacadeFake();
+    await configure(facade);
+    const fixture = TestBed.createComponent(ConversationWorkspacePage);
+    fixture.detectChanges();
+
+    fixture.componentInstance.openDirectChatSearch();
+    fixture.detectChanges();
+    const directBackdrop = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.workspace__search-backdrop',
+    )!;
+    expect(directBackdrop.getAttribute('aria-label')).toBe('Close user search');
+    directBackdrop.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.composerMode()).toBe('none');
+
+    fixture.componentInstance.openGroupConversationComposer();
+    facade.creatingGroup.set(true);
+    fixture.detectChanges();
+    const groupBackdrop = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.workspace__search-backdrop',
+    )!;
+    expect(groupBackdrop.disabled).toBe(true);
+    groupBackdrop.click();
+    expect(fixture.componentInstance.composerMode()).toBe('group');
+  });
+
   it('navigates list selection to its canonical URL and lets the route own selection', async () => {
     const facade = createFacadeFake();
     facade.conversations.set([summary]);
@@ -313,7 +396,11 @@ describe('ConversationWorkspacePage', () => {
     facade.selectedConversation.set(summary);
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('peer-user');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Conversation timeline');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Conversation timeline');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.timeline--integrated')).toBeTruthy();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('.selection__information-button'),
+    ).toBeTruthy();
     expect((fixture.nativeElement as HTMLElement).querySelector('app-text-message-composer')).toBeTruthy();
 
     facade.selectedConversation.set(null);
@@ -369,6 +456,117 @@ describe('ConversationWorkspacePage', () => {
     expect(element.textContent).toContain('2 members');
     expect(element.textContent).toContain('Your role: Owner');
     expect(element.textContent).not.toContain(groupSummary.id);
+    expect(element.textContent).not.toContain('Conversation timeline');
+    expect(element.querySelector('.timeline--integrated')).toBeTruthy();
+  });
+
+  it('runs owner add-member search and mutation through the facade from Information', async () => {
+    const facade = createFacadeFake();
+    const candidate: UserSearchResult = {
+      id: '00000000-0000-0000-0000-000000000705',
+      username: 'new-member',
+      email: 'new-member@example.test',
+    };
+    facade.conversations.set([groupSummary]);
+    facade.selectedConversation.set(groupSummary);
+    facade.eligibleGroupMemberSearchResults.set([candidate]);
+    await configure(facade, undefined, groupSummary.id);
+    const fixture = TestBed.createComponent(ConversationWorkspacePage);
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    element.querySelector<HTMLButtonElement>('.selection__information-button')!.click();
+    fixture.detectChanges();
+    Array.from(element.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent?.trim() === 'Add member')!
+      .click();
+    fixture.detectChanges();
+
+    expect(facade.clearAddGroupMemberError).toHaveBeenCalledOnce();
+    const input = element.querySelector<HTMLInputElement>('#group-member-add-search')!;
+    input.value = 'new-member';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    element.querySelector<HTMLButtonElement>('.member-adder li button')!.click();
+    await fixture.whenStable();
+
+    expect(facade.setSearchQuery).toHaveBeenCalledWith('new-member');
+    expect(facade.addGroupMember).toHaveBeenCalledWith(groupSummary.id, candidate.id);
+    expect(facade.clearSearch).toHaveBeenCalledTimes(2);
+  });
+
+  it('delegates remove and transfer to the selected group without navigating early', async () => {
+    const facade = createFacadeFake();
+    facade.selectedConversationId.set(groupSummary.id);
+    facade.selectedConversation.set(groupSummary);
+    await configure(facade, undefined, groupSummary.id);
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate');
+    const fixture = TestBed.createComponent(ConversationWorkspacePage);
+    fixture.detectChanges();
+    const targetId = groupSummary.activeMembers[1].userId;
+
+    await fixture.componentInstance.removeGroupMember(targetId);
+    await fixture.componentInstance.transferGroupOwnership(targetId);
+
+    expect(facade.removeGroupMember).toHaveBeenCalledWith(groupSummary.id, targetId);
+    expect(facade.transferGroupOwnership).toHaveBeenCalledWith(groupSummary.id, targetId);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('clears message state and navigates to /app only after leave succeeds', async () => {
+    const facade = createFacadeFake();
+    facade.selectedConversationId.set(groupSummary.id);
+    facade.selectedConversation.set({ ...groupSummary, currentUserRole: 'Member' });
+    const configured = await configure(facade, undefined, groupSummary.id);
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(ConversationWorkspacePage);
+    fixture.detectChanges();
+    fixture.componentInstance.messageDraft.set('private draft');
+
+    await fixture.componentInstance.leaveGroup();
+
+    expect(facade.leaveGroup).toHaveBeenCalledWith(groupSummary.id);
+    expect(configured.messages.setActiveConversationId).toHaveBeenLastCalledWith(null);
+    expect(fixture.componentInstance.messageDraft()).toBe('');
+    expect(navigate).toHaveBeenCalledWith(['/app']);
+  });
+
+  it('clears the draft and canonical route when realtime removes the active conversation', async () => {
+    const facade = createFacadeFake();
+    facade.selectedConversationId.set(groupSummary.id);
+    facade.selectedConversation.set(groupSummary);
+    const configured = await configure(facade, undefined, groupSummary.id);
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(ConversationWorkspacePage);
+    fixture.detectChanges();
+    fixture.componentInstance.messageDraft.set('must not survive removal');
+
+    configured.messages.emitConversationRemoved(groupSummary.id);
+
+    expect(fixture.componentInstance.messageDraft()).toBe('');
+    expect(navigate).toHaveBeenCalledWith(['/app']);
+  });
+
+  it('returns the mobile conversation view to the canonical list route', async () => {
+    const facade = createFacadeFake();
+    facade.selectedConversation.set(summary);
+    await configure(facade, undefined, summary.id);
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(ConversationWorkspacePage);
+    fixture.detectChanges();
+
+    expect(
+      (fixture.nativeElement as HTMLElement)
+        .querySelector('.workspace')
+        ?.classList.contains('workspace--conversation-active'),
+    ).toBe(true);
+    fixture.componentInstance.returnToConversationList();
+
+    expect(navigate).toHaveBeenCalledWith(['/app']);
   });
 
   it('navigates to the canonical group URL and closes the composer after create success', async () => {

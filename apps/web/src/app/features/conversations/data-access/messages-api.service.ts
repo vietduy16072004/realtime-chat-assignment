@@ -10,6 +10,7 @@ import {
 } from '../models/image-file-validation';
 import {
   ConversationMessage,
+  EditTextMessageRequest,
   MediaAssetResponse,
   MessagePage,
   SendImageMessageRequest,
@@ -55,6 +56,7 @@ export class MessagesApi {
     conversationId: string,
     clientMessageId: string,
     text: string,
+    replyToMessageId: string | null = null,
   ): Observable<ConversationMessage> {
     const normalizedConversationId = normalizeConversationId(conversationId);
     if (!normalizedConversationId) {
@@ -74,10 +76,18 @@ export class MessagesApi {
       return invalidRequest(`Message text cannot exceed ${maximumTextMessageLength} characters.`);
     }
 
+    const normalizedReplyToMessageId = normalizeOptionalId(
+      replyToMessageId,
+      'A valid reply message id is required.',
+    );
+    if (normalizedReplyToMessageId instanceof RangeError) {
+      return throwError(() => normalizedReplyToMessageId);
+    }
+
     const request: SendTextMessageRequest = {
       clientMessageId: normalizedClientMessageId,
       text: normalizedText,
-      replyToMessageId: null,
+      replyToMessageId: normalizedReplyToMessageId,
     };
     return this.http.post<ConversationMessage>(
       this.urls.build(`/conversations/${normalizedConversationId}/messages`),
@@ -106,6 +116,7 @@ export class MessagesApi {
     clientMessageId: string,
     mediaAssetId: string,
     caption: string,
+    replyToMessageId: string | null = null,
   ): Observable<ConversationMessage> {
     const normalizedConversationId = normalizeConversationId(conversationId);
     const normalizedClientMessageId = normalizeConversationId(clientMessageId);
@@ -125,11 +136,19 @@ export class MessagesApi {
       return invalidRequest(`Image captions cannot exceed ${maximumTextMessageLength} characters.`);
     }
 
+    const normalizedReplyToMessageId = normalizeOptionalId(
+      replyToMessageId,
+      'A valid reply message id is required.',
+    );
+    if (normalizedReplyToMessageId instanceof RangeError) {
+      return throwError(() => normalizedReplyToMessageId);
+    }
+
     const request: SendImageMessageRequest = {
       clientMessageId: normalizedClientMessageId,
       mediaAssetId: normalizedMediaAssetId,
       caption: normalizedCaption || null,
-      replyToMessageId: null,
+      replyToMessageId: normalizedReplyToMessageId,
     };
     return this.http.post<ConversationMessage>(
       this.urls.build(`/conversations/${normalizedConversationId}/messages/image`),
@@ -146,6 +165,61 @@ export class MessagesApi {
     return this.http.get(
       this.urls.build(`/media/images/${normalizedMediaAssetId}/content`),
       { responseType: 'blob' },
+    );
+  }
+
+  editTextMessage(
+    conversationId: string,
+    messageId: string,
+    text: string,
+  ): Observable<ConversationMessage> {
+    const normalizedConversationId = normalizeConversationId(conversationId);
+    const normalizedMessageId = normalizeConversationId(messageId);
+    const normalizedText = text.trim();
+    if (!normalizedConversationId) {
+      return invalidRequest('A valid conversation id is required.');
+    }
+    if (!normalizedMessageId) {
+      return invalidRequest('A valid message id is required.');
+    }
+    if (!normalizedText || normalizedText.length > maximumTextMessageLength) {
+      return invalidRequest('Edited text must contain between 1 and 4000 characters.');
+    }
+
+    const request: EditTextMessageRequest = { text: normalizedText };
+    return this.http.patch<ConversationMessage>(
+      this.urls.build(
+        `/conversations/${normalizedConversationId}/messages/${normalizedMessageId}`,
+      ),
+      request,
+    );
+  }
+
+  deleteMessage(conversationId: string, messageId: string): Observable<void> {
+    const normalizedConversationId = normalizeConversationId(conversationId);
+    const normalizedMessageId = normalizeConversationId(messageId);
+    if (!normalizedConversationId) {
+      return invalidRequest('A valid conversation id is required.');
+    }
+    if (!normalizedMessageId) {
+      return invalidRequest('A valid message id is required.');
+    }
+
+    return this.http.delete<void>(
+      this.urls.build(
+        `/conversations/${normalizedConversationId}/messages/${normalizedMessageId}`,
+      ),
+    );
+  }
+
+  deleteUnattachedImage(mediaAssetId: string): Observable<void> {
+    const normalizedMediaAssetId = normalizeConversationId(mediaAssetId);
+    if (!normalizedMediaAssetId) {
+      return invalidRequest('A valid media asset id is required.');
+    }
+
+    return this.http.delete<void>(
+      this.urls.build(`/media/images/${normalizedMediaAssetId}`),
     );
   }
 
@@ -183,4 +257,11 @@ export class MessagesApi {
 
 function invalidRequest(message: string): Observable<never> {
   return throwError(() => new RangeError(message));
+}
+
+function normalizeOptionalId(value: string | null, message: string): string | null | RangeError {
+  if (value === null) {
+    return null;
+  }
+  return normalizeConversationId(value) ?? new RangeError(message);
 }

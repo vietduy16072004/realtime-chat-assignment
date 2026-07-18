@@ -129,7 +129,7 @@ describe('ConversationMessagesFacade', () => {
       of(emptyPage),
     ),
     sendTextMessage: vi.fn<
-      (conversationId: string, generatedId: string, text: string) => Observable<ConversationMessage>
+      (conversationId: string, generatedId: string, text: string, replyId?: string | null) => Observable<ConversationMessage>
     >(),
     uploadImage: vi.fn<(file: File) => Observable<MediaAssetResponse>>(),
     sendImageMessage: vi.fn<
@@ -138,8 +138,12 @@ describe('ConversationMessagesFacade', () => {
         generatedId: string,
         assetId: string,
         caption: string,
+        replyId?: string | null,
       ) => Observable<ConversationMessage>
     >(),
+    editTextMessage: vi.fn<(conversationId: string, messageId: string, text: string) => Observable<ConversationMessage>>(),
+    deleteMessage: vi.fn<(conversationId: string, messageId: string) => Observable<void>>(),
+    deleteUnattachedImage: vi.fn<(assetId: string) => Observable<void>>(() => of(undefined)),
     markMessageDelivered: vi.fn<(conversationId: string, messageId: string) => Observable<void>>(
       () => of(undefined),
     ),
@@ -150,6 +154,7 @@ describe('ConversationMessagesFacade', () => {
   const conversations = {
     selectedConversation: selectedConversation.asReadonly(),
     reloadConversations: vi.fn(),
+    setSelectedConversationId: vi.fn(),
   };
   const realtime = {
     connectionState: connectionState.asReadonly(),
@@ -157,6 +162,7 @@ describe('ConversationMessagesFacade', () => {
     reconnected: reconnected.asObservable(),
     setSession: vi.fn(async () => undefined),
     retryConnection: vi.fn(async () => undefined),
+    presenceByUserId: signal({}).asReadonly(),
   };
   const objectUrls = {
     create: vi.fn<(value: Blob) => string>(() => 'blob:preview'),
@@ -173,12 +179,17 @@ describe('ConversationMessagesFacade', () => {
     messagesApi.sendTextMessage.mockReset();
     messagesApi.uploadImage.mockReset();
     messagesApi.sendImageMessage.mockReset();
+    messagesApi.editTextMessage.mockReset();
+    messagesApi.deleteMessage.mockReset();
+    messagesApi.deleteUnattachedImage.mockReset();
+    messagesApi.deleteUnattachedImage.mockReturnValue(of(undefined));
     messagesApi.markMessageDelivered.mockReset();
     messagesApi.markMessageDelivered.mockReturnValue(of(undefined));
     messagesApi.markMessageRead.mockReset();
     messagesApi.markMessageRead.mockReturnValue(of(undefined));
     selectedConversation.set(null);
     conversations.reloadConversations.mockReset();
+    conversations.setSelectedConversationId.mockReset();
     realtime.setSession.mockClear();
     realtime.retryConnection.mockClear();
     objectUrls.create.mockReset();
@@ -288,6 +299,7 @@ describe('ConversationMessagesFacade', () => {
       directConversationId,
       clientMessageId,
       'Hello',
+      null,
     );
     const created = message('00000000-0000-0000-0000-000000000415');
     send.next(created);
@@ -310,6 +322,59 @@ describe('ConversationMessagesFacade', () => {
     expect(facade.sendError()).toEqual({ message: 'Send denied.', category: 'authorization', status: 403 });
     await expect(facade.sendText('Hello')).resolves.toMatchObject({ text: 'Hello' });
     expect(messagesApi.sendTextMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends replies through public state and keeps the target identity canonical', async () => {
+    const target = message('00000000-0000-0000-0000-000000000417');
+    messagesApi.sendTextMessage.mockReturnValue(of(message('00000000-0000-0000-0000-000000000418')));
+    facade.setActiveConversationId(directConversationId);
+    facade.startReply(target);
+    await facade.sendText('Reply');
+    expect(messagesApi.sendTextMessage).toHaveBeenCalledWith(
+      directConversationId, clientMessageId, 'Reply', target.id,
+    );
+    expect(facade.replyTarget()).toBeNull();
+  });
+
+  it('reuses the same client message id only for an ambiguous text retry', async () => {
+    const network = new ApiError('Offline.', 0, 'network', 'Network error');
+    messagesApi.sendTextMessage
+      .mockReturnValueOnce(throwError(() => network))
+      .mockReturnValueOnce(of(message('00000000-0000-0000-0000-000000000419')));
+    facade.setActiveConversationId(directConversationId);
+    await expect(facade.sendText('Retry me')).rejects.toBe(network);
+    expect(facade.textRetryAvailable()).toBe(true);
+    await facade.retryText();
+    expect(messagesApi.sendTextMessage.mock.calls.map((call) => call[1])).toEqual([
+      clientMessageId, clientMessageId,
+    ]);
+    expect(facade.textRetryAvailable()).toBe(false);
+  });
+
+  it('edits an owned text message and merges the authoritative response', async () => {
+    const original = message('00000000-0000-0000-0000-000000000420');
+    const edited = { ...original, text: 'Updated', editedAt: '2026-07-18T10:01:00Z' };
+    messagesApi.loadMessages.mockReturnValue(of({ ...emptyPage, items: [original] }));
+    messagesApi.editTextMessage.mockReturnValue(of(edited));
+    facade.setActiveConversationId(directConversationId);
+    facade.beginEdit(original);
+    facade.setEditDraft(' Updated ');
+    await expect(facade.saveEdit()).resolves.toEqual(edited);
+    expect(messagesApi.editTextMessage).toHaveBeenCalledWith(directConversationId, original.id, 'Updated');
+    expect(facade.messages()[0]).toEqual(edited);
+    expect(facade.editingMessage()).toBeNull();
+  });
+
+  it('deletes an owned message and REST-resynchronizes afterward', async () => {
+    const original = message('00000000-0000-0000-0000-000000000421');
+    messagesApi.loadMessages.mockReturnValue(of({ ...emptyPage, items: [original] }));
+    messagesApi.deleteMessage.mockReturnValue(of(undefined));
+    facade.setActiveConversationId(directConversationId);
+    facade.requestDelete(original);
+    await facade.confirmDelete();
+    expect(messagesApi.deleteMessage).toHaveBeenCalledWith(directConversationId, original.id);
+    expect(messagesApi.loadMessages).toHaveBeenCalledTimes(2);
+    expect(facade.deleteTarget()).toBeNull();
   });
 
   it('blocks whitespace, conflicting duplicate submissions, and sending without a selection', async () => {
@@ -352,6 +417,19 @@ describe('ConversationMessagesFacade', () => {
     expect(messagesApi.uploadImage).not.toHaveBeenCalled();
   });
 
+  it('cleans an uploaded unattached asset when the user removes a failed image draft', async () => {
+    const failure = new ApiError('Unavailable.', 503, 'unavailable', 'Unavailable');
+    messagesApi.uploadImage.mockReturnValue(of(mediaAsset));
+    messagesApi.sendImageMessage.mockReturnValue(throwError(() => failure));
+    facade.setActiveConversationId(directConversationId);
+    await facade.selectImage(pngFile());
+    await expect(facade.sendImage('caption')).rejects.toBe(failure);
+    facade.removeSelectedImage();
+    await Promise.resolve();
+    expect(messagesApi.deleteUnattachedImage).toHaveBeenCalledExactlyOnceWith(mediaAssetId);
+    expect(facade.selectedImage()).toBeNull();
+  });
+
   it('shares one image operation, uploads once, merges the server message, and clears preview', async () => {
     const upload = new Subject<MediaAssetResponse>();
     const send = new Subject<ConversationMessage>();
@@ -377,6 +455,7 @@ describe('ConversationMessagesFacade', () => {
       clientMessageId,
       mediaAssetId,
       'A caption',
+      null,
     );
     const created = imageMessage('00000000-0000-0000-0000-000000000425');
     send.next(created);
@@ -516,6 +595,89 @@ describe('ConversationMessagesFacade', () => {
     await vi.advanceTimersByTimeAsync(80);
     expect(messagesApi.loadMessages).not.toHaveBeenCalled();
     expect(conversations.reloadConversations).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads conversation membership from REST when an online user receives conversation.updated', async () => {
+    vi.useFakeTimers();
+    facade.setActiveConversationId(directConversationId);
+    messagesApi.loadMessages.mockClear();
+
+    notifications.next({
+      sessionUserId: userAId,
+      eventName: 'conversation.updated',
+      conversationId: groupConversationId,
+      messageId: null,
+      senderUserId: null,
+    });
+    await vi.advanceTimersByTimeAsync(80);
+
+    expect(conversations.reloadConversations).toHaveBeenCalledOnce();
+    expect(messagesApi.loadMessages).not.toHaveBeenCalled();
+    expect(messagesApi.markMessageDelivered).not.toHaveBeenCalled();
+    expect(messagesApi.markMessageRead).not.toHaveBeenCalled();
+  });
+
+  it('clears selected timeline, image state, and selection on conversation.removed', async () => {
+    const loaded = message('00000000-0000-0000-0000-000000000430', groupConversationId);
+    messagesApi.loadMessages.mockReturnValue(of({ ...emptyPage, items: [loaded] }));
+    facade.setActiveConversationId(groupConversationId);
+    await facade.selectImage(pngFile());
+    vi.useFakeTimers();
+    const removed = vi.fn();
+    facade.conversationRemoved.subscribe(removed);
+
+    notifications.next({
+      sessionUserId: userAId,
+      eventName: 'conversation.removed',
+      conversationId: groupConversationId,
+      messageId: null,
+      senderUserId: null,
+    });
+
+    expect(facade.activeConversationId()).toBeNull();
+    expect(facade.messages()).toEqual([]);
+    expect(facade.selectedImage()).toBeNull();
+    expect(objectUrls.revoke).toHaveBeenCalledWith('blob:preview');
+    expect(conversations.setSelectedConversationId).toHaveBeenCalledWith(null);
+    expect(removed).toHaveBeenCalledWith(groupConversationId);
+    await vi.advanceTimersByTimeAsync(80);
+    expect(conversations.reloadConversations).toHaveBeenCalledOnce();
+  });
+
+  it('coalesces duplicate conversation.removed list refresh and does not reload the old timeline', async () => {
+    vi.useFakeTimers();
+    facade.setActiveConversationId(groupConversationId);
+    messagesApi.loadMessages.mockClear();
+    const notification: ChatRealtimeNotification = {
+      sessionUserId: userAId,
+      eventName: 'conversation.removed',
+      conversationId: groupConversationId,
+      messageId: null,
+      senderUserId: null,
+    };
+
+    notifications.next(notification);
+    notifications.next(notification);
+    await vi.advanceTimersByTimeAsync(80);
+
+    expect(conversations.reloadConversations).toHaveBeenCalledOnce();
+    expect(messagesApi.loadMessages).not.toHaveBeenCalled();
+    expect(conversations.setSelectedConversationId).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([403, 404])('clears stale selected access when REST history returns HTTP %s', async (status) => {
+    const removed = vi.fn();
+    facade.conversationRemoved.subscribe(removed);
+    messagesApi.loadMessages.mockReturnValue(
+      throwError(() => new ApiError('Conversation unavailable.', status, 'authorization', 'Denied')),
+    );
+
+    facade.setActiveConversationId(groupConversationId);
+
+    expect(facade.activeConversationId()).toBeNull();
+    expect(facade.loadError()).toBeNull();
+    expect(conversations.setSelectedConversationId).toHaveBeenCalledWith(null);
+    expect(removed).toHaveBeenCalledWith(groupConversationId);
   });
 
   it('marks one incoming selected-conversation event read without duplicate receipt requests', async () => {

@@ -78,6 +78,10 @@ export interface SendImageMessageRequest {
   readonly replyToMessageId: string | null;
 }
 
+export interface EditTextMessageRequest {
+  readonly text: string;
+}
+
 export function isKnownMessageType(value: string): value is KnownMessageType {
   return value === 'Text' || value === 'Image' || value === 'System';
 }
