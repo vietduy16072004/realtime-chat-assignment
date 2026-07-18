@@ -1,0 +1,40 @@
+<aside class="conversation-list" aria-labelledby="conversation-list-title">
+  <header class="conversation-list__header">
+    <div>
+      <p class="conversation-list__eyebrow">Workspace</p>
+      <h2 id="conversation-list-title">Conversations</h2>
+    </div>
+    <button class="conversation-list__primary" type="button" (click)="newChat.emit()">
+      New chat
+    </button>
+  </header>
+
+  <div class="conversation-list__status" aria-live="polite">
+    @if (loading) {
+      <p>Loading conversations…</p>
+    } @else if (error) {
+      <div class="conversation-list__error" role="alert">
+        <p>{{ error.message }}</p>
+        <button type="button" (click)="retry.emit()">Retry</button>
+      </div>
+    } @else if (conversations.length === 0) {
+      <div class="conversation-list__empty">
+        <p>No conversations yet.</p>
+        <button type="button" (click)="newChat.emit()">Start a direct chat</button>
+      </div>
+    }
+  </div>
+
+  @if (!loading && !error && conversations.length > 0) {
+    <nav aria-label="Conversation list">
+      @for (conversation of conversations; track conversation.id) {
+        <app-conversation-list-item
+          [conversation]="conversation"
+          [currentUserId]="currentUserId"
+          [selected]="selectedConversationId === conversation.id"
+          (selectedConversation)="selectedConversation.emit($event)"
+        />
+      }
+    </nav>
+  }
+</aside>

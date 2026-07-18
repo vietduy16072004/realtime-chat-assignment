@@ -1,6 +1,9 @@
 import { Routes } from '@angular/router';
 
 import { authGuard, guestGuard } from './core/guards/auth.guards';
+import {
+  conversationWorkspaceMatcher,
+} from './features/conversations/routing/conversation-workspace-route';
 
 export const routes: Routes = [
   {
@@ -23,11 +26,13 @@ export const routes: Routes = [
       import('./features/auth/pages/register/register-page').then((module) => module.RegisterPage),
   },
   {
-    path: 'app',
+    matcher: conversationWorkspaceMatcher,
     title: 'Realtime Chat',
     canActivate: [authGuard],
     loadComponent: () =>
-      import('./features/auth/pages/home/auth-home-page').then((module) => module.AuthHomePage),
+      import('./features/conversations/pages/conversation-workspace/conversation-workspace-page').then(
+        (module) => module.ConversationWorkspacePage,
+      ),
   },
   {
     path: '**',

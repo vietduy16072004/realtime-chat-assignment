@@ -5,6 +5,10 @@ describe('safeReturnUrl', () => {
     ['/app', '/app'],
     ['/app?x=1', '/app?x=1'],
     ['/app#section', '/app#section'],
+    [
+      '/app/conversations/00000000-0000-0000-0000-000000000901',
+      '/app/conversations/00000000-0000-0000-0000-000000000901',
+    ],
     ['/app?next=%2Fapp%3Fx%3D1', '/app?next=%2Fapp%3Fx%3D1'],
   ])('keeps unambiguous internal return URL %s', (value, expected) => {
     expect(safeReturnUrl(value)).toBe(expected);

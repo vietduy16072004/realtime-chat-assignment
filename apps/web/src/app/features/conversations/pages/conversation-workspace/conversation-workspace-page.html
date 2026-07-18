@@ -1,0 +1,52 @@
+<section class="workspace" aria-labelledby="workspace-title">
+  <header class="workspace__header">
+    <div>
+      <p class="workspace__eyebrow">Authenticated workspace</p>
+      <h1 id="workspace-title">Realtime conversations</h1>
+      <p>Signed in as <strong>{{ auth.currentUser()?.username }}</strong></p>
+    </div>
+    <button type="button" (click)="logout()" [disabled]="auth.isBusy() || logoutInFlight()">
+      {{ auth.isBusy() || logoutInFlight() ? 'Signing out…' : 'Sign out' }}
+    </button>
+  </header>
+
+  <div class="workspace__grid">
+    <app-conversation-list
+      [conversations]="conversationState.conversations()"
+      [currentUserId]="currentUserId()"
+      [selectedConversationId]="conversationState.selectedConversationId()"
+      [loading]="conversationState.conversationsLoading()"
+      [error]="conversationState.conversationsError()"
+      (newChat)="openDirectChatSearch()"
+      (retry)="conversationState.reloadConversations()"
+      (selectedConversation)="selectConversation($event)"
+    />
+
+    <app-conversation-selection
+      [selectedConversationId]="conversationState.selectedConversationId()"
+      [conversation]="conversationState.selectedConversation()"
+      [currentUserId]="currentUserId()"
+      [loading]="conversationState.conversationsLoading()"
+      [error]="conversationState.conversationsError()"
+      (newChat)="openDirectChatSearch()"
+      (retry)="conversationState.reloadConversations()"
+    />
+  </div>
+
+  @if (directChatSearchOpen()) {
+    <div class="workspace__search-layer">
+      <app-direct-chat-search
+        [query]="conversationState.searchQuery()"
+        [results]="conversationState.searchResults()"
+        [searching]="conversationState.searching()"
+        [searchError]="conversationState.searchError()"
+        [creatingTargetUserId]="conversationState.creatingDirectForUserId()"
+        [createError]="conversationState.createDirectError()"
+        (closed)="closeDirectChatSearch()"
+        (queryChanged)="conversationState.setSearchQuery($event)"
+        (retrySearch)="retrySearch($event)"
+        (startChat)="startDirectChat($event)"
+      />
+    </div>
+  }
+</section>
