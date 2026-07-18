@@ -1,19 +1,49 @@
+import { Location, PlatformLocation } from '@angular/common';
+import { MockPlatformLocation } from '@angular/common/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { NavigationEnd, provideRouter, Router } from '@angular/router';
+import { filter, firstValueFrom, take } from 'rxjs';
 import { vi } from 'vitest';
 
 import { App } from './app';
 import { routes } from './app.routes';
 import { AuthSessionService } from './core/auth/auth-session.service';
 import { AuthFacade } from './features/auth/data-access/auth.facade';
+import { ConversationsFacade } from './features/conversations/data-access/conversations.facade';
 
 describe('App', () => {
+  let conversationsFacade: {
+    loadConversations: ReturnType<typeof vi.fn>;
+    setSelectedConversationId: ReturnType<typeof vi.fn>;
+    [key: string]: unknown;
+  };
+
   beforeEach(async () => {
+    conversationsFacade = {
+      conversations: signal([]),
+      conversationsLoading: signal(false),
+      conversationsError: signal(null),
+      selectedConversationId: signal(null),
+      selectedConversation: signal(null),
+      searchQuery: signal(''),
+      searchResults: signal([]),
+      searching: signal(false),
+      searchError: signal(null),
+      creatingDirectForUserId: signal(null),
+      createDirectError: signal(null),
+      loadConversations: vi.fn(),
+      reloadConversations: vi.fn(),
+      clearSearch: vi.fn(),
+      setSearchQuery: vi.fn(),
+      setSelectedConversationId: vi.fn(),
+      createDirectConversation: vi.fn(),
+    };
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
         provideRouter(routes),
+        { provide: PlatformLocation, useClass: MockPlatformLocation },
         {
           provide: AuthSessionService,
           useValue: { initialize: vi.fn(async () => undefined), isAuthenticated: signal(true) },
@@ -21,10 +51,20 @@ describe('App', () => {
         {
           provide: AuthFacade,
           useValue: {
-            currentUser: signal({ username: 'user', email: 'user@example.test', status: 'Active' }),
+            currentUser: signal({
+              id: '00000000-0000-0000-0000-000000000801',
+              username: 'user',
+              email: 'user@example.test',
+              status: 'Active',
+              createdAt: '2026-07-18T00:00:00Z',
+            }),
             isBusy: signal(false),
             logout: vi.fn(async () => undefined),
           },
+        },
+        {
+          provide: ConversationsFacade,
+          useValue: conversationsFacade,
         },
       ],
     }).compileComponents();
@@ -36,7 +76,7 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
-  it('renders the application shell and protected home page', async () => {
+  it('renders the application shell and protected conversation workspace', async () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);
 
@@ -47,7 +87,7 @@ describe('App', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.shell__brand')?.textContent).toContain('Realtime Chat');
     expect(compiled.querySelector('main')).toBeTruthy();
-    expect(compiled.querySelector('h1')?.textContent).toContain('Welcome, user');
+    expect(compiled.querySelector('h1')?.textContent).toContain('Realtime conversations');
   });
 
   it('redirects an unknown route to protected home', async () => {
@@ -59,6 +99,86 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(router.url).toBe('/app');
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-auth-home-page')).toBeTruthy();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('app-conversation-workspace-page'),
+    ).toBeTruthy();
+  });
+
+  it('hydrates a direct canonical URL into workspace selection', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    const conversationId = '00000000-0000-0000-0000-000000000901';
+
+    await router.navigateByUrl(`/app/conversations/${conversationId}`);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(router.url).toBe(`/app/conversations/${conversationId}`);
+    expect(conversationsFacade.setSelectedConversationId).toHaveBeenCalledWith(conversationId);
+    expect(conversationsFacade.loadConversations).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    'conversation-123',
+    'not-a-guid',
+    '00000000-0000-0000-0000-000000000000',
+  ])(
+    'redirects an invalid conversation route to the unselected workspace: %s',
+    async (invalidId) => {
+      const fixture = TestBed.createComponent(App);
+      const router = TestBed.inject(Router);
+
+      await router.navigateByUrl(`/app/conversations/${invalidId}`);
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(router.url).toBe('/app');
+      expect(conversationsFacade.setSelectedConversationId).toHaveBeenLastCalledWith(null);
+    },
+  );
+
+  it('synchronizes browser back and forward history without recreating the workspace', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    const location = TestBed.inject(Location);
+    const history = TestBed.inject(PlatformLocation);
+    const firstId = 'abcdefab-cdef-abcd-efab-cdefabcdefa1';
+    const secondId = 'abcdefab-cdef-abcd-efab-cdefabcdefa2';
+
+    router.initialNavigation();
+    await fixture.whenStable();
+    await router.navigateByUrl('/app');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await router.navigateByUrl(`/app/conversations/${firstId}`);
+    await router.navigateByUrl(`/app/conversations/${secondId}`);
+    expect(history).toBeInstanceOf(MockPlatformLocation);
+    expect((history as MockPlatformLocation).url).toBe(`/app/conversations/${secondId}`);
+    expect(conversationsFacade.loadConversations).toHaveBeenCalledOnce();
+    expect(conversationsFacade.setSelectedConversationId).toHaveBeenLastCalledWith(secondId);
+
+    await navigateHistory(router, () => location.back());
+    expect(router.url).toBe(`/app/conversations/${firstId}`);
+    expect(conversationsFacade.setSelectedConversationId).toHaveBeenLastCalledWith(firstId);
+
+    await navigateHistory(router, () => location.back());
+    expect(router.url).toBe('/app');
+    expect(conversationsFacade.setSelectedConversationId).toHaveBeenLastCalledWith(null);
+
+    await navigateHistory(router, () => location.forward());
+    expect(router.url).toBe(`/app/conversations/${firstId}`);
+    expect(conversationsFacade.setSelectedConversationId).toHaveBeenLastCalledWith(firstId);
+    expect(conversationsFacade.loadConversations).toHaveBeenCalledOnce();
   });
 });
+
+async function navigateHistory(router: Router, action: () => void): Promise<void> {
+  const navigationCompleted = firstValueFrom(
+    router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      take(1),
+    ),
+  );
+  action();
+  await navigationCompleted;
+}

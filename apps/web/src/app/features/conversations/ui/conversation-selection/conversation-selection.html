@@ -1,0 +1,55 @@
+<section class="selection">
+  @if (selectedConversationId === null) {
+    <div class="selection__empty">
+      <p class="selection__eyebrow">Ready to chat</p>
+      <h2>Select a conversation</h2>
+      <p>Choose an existing conversation from the sidebar or start a new direct chat.</p>
+      <button type="button" (click)="newChat.emit()">Start a direct chat</button>
+    </div>
+  } @else if (conversation === null) {
+    <div class="selection__pending">
+      @if (loading) {
+        <div role="status" aria-live="polite">
+          <h2>Opening conversation…</h2>
+          <p>The conversation summary is loading.</p>
+        </div>
+      } @else if (error) {
+        <h2>Conversation selected</h2>
+        <p class="selection__error" role="alert">
+          {{ error.message }}
+        </p>
+        <button type="button" (click)="retry.emit()">Retry conversations</button>
+      } @else {
+        <div role="status" aria-live="polite">
+          <h2>Conversation unavailable</h2>
+          <p>This conversation is no longer available in the current list.</p>
+        </div>
+        <button type="button" (click)="retry.emit()">Retry conversations</button>
+      }
+    </div>
+  } @else {
+    <header class="selection__header">
+      <div>
+        <p class="selection__eyebrow">{{ conversation.type }} conversation</p>
+        <h2>{{ title() }}</h2>
+      </div>
+    </header>
+
+    <section aria-labelledby="conversation-members-title">
+      <h3 id="conversation-members-title">Active members</h3>
+      <ul>
+        @for (member of conversation.activeMembers; track member.userId) {
+          <li>
+            <strong>{{ member.username }}</strong>
+            <span>{{ member.email }}</span>
+          </li>
+        }
+      </ul>
+    </section>
+
+    <div class="selection__messaging-placeholder">
+      <h3>Messaging is coming next</h3>
+      <p>The message timeline and composer will be implemented in Phase 3.5.</p>
+    </div>
+  }
+</section>

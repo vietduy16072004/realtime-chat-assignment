@@ -1,0 +1,76 @@
+<section
+  class="direct-search"
+  role="dialog"
+  aria-modal="false"
+  aria-labelledby="direct-chat-search-title"
+>
+  <header class="direct-search__header">
+    <div>
+      <p class="direct-search__eyebrow">Direct chat</p>
+      <h2 id="direct-chat-search-title">Find someone</h2>
+    </div>
+    <button type="button" class="direct-search__close" (click)="closed.emit()" aria-label="Close user search">
+      Close
+    </button>
+  </header>
+
+  <label for="direct-chat-search-input">Search by username or email</label>
+  <input
+    #searchInput
+    id="direct-chat-search-input"
+    type="search"
+    autocomplete="off"
+    [value]="query"
+    [attr.aria-describedby]="
+      queryIsSearchable()
+        ? 'direct-chat-search-status'
+        : 'direct-chat-search-hint direct-chat-search-status'
+    "
+    (input)="onQueryInput($event)"
+  />
+  @if (!queryIsSearchable()) {
+    <p id="direct-chat-search-hint" class="direct-search__hint">
+      Enter at least 2 characters.
+    </p>
+  }
+
+  <div id="direct-chat-search-status" class="direct-search__status" aria-live="polite">
+    @if (searching) {
+      <p>Searching users…</p>
+    } @else if (searchError) {
+      <div class="direct-search__error" role="alert">
+        <p>{{ searchError.message }}</p>
+        <button type="button" (click)="retrySearch.emit(query)">Retry search</button>
+      </div>
+    } @else if (queryIsSearchable() && results.length === 0) {
+      <p>No users found.</p>
+    }
+  </div>
+
+  @if (createError) {
+    <p class="direct-search__error" role="alert">{{ createError.message }}</p>
+  }
+
+  @if (results.length > 0) {
+    <p class="direct-search__count" aria-live="polite">
+      {{ results.length }} {{ results.length === 1 ? 'result' : 'results' }}
+    </p>
+    <ul aria-label="User search results">
+      @for (user of results; track user.id) {
+        <li>
+          <span>
+            <strong>{{ user.username }}</strong>
+            <small>{{ user.email }}</small>
+          </span>
+          <button
+            type="button"
+            [disabled]="createIsBusy()"
+            (click)="startChat.emit(user.id)"
+          >
+            {{ creatingTargetUserId === user.id ? 'Starting…' : 'Start chat' }}
+          </button>
+        </li>
+      }
+    </ul>
+  }
+</section>

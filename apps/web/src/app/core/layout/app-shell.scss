@@ -60,7 +60,7 @@
 
 .shell__content {
   display: grid;
-  padding: clamp(var(--space-5), 6vw, var(--space-12));
+  padding: clamp(var(--space-4), 3vw, var(--space-8));
 }
 
 @media (max-width: 32rem) {

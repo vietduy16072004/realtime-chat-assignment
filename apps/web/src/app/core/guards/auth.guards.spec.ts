@@ -51,6 +51,17 @@ describe('authentication guards', () => {
     );
   });
 
+  it('preserves a canonical conversation URL for login return navigation', async () => {
+    const result = await runGuard(
+      authGuard,
+      '/app/conversations/00000000-0000-0000-0000-000000000901',
+    );
+
+    expect(router.serializeUrl(result as UrlTree)).toBe(
+      '/auth/login?returnUrl=%2Fapp%2Fconversations%2F00000000-0000-0000-0000-000000000901',
+    );
+  });
+
   it('allows an anonymous user through the guest guard', async () => {
     expect(await runGuard(guestGuard, '/auth/login')).toBe(true);
   });

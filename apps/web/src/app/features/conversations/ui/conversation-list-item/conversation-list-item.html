@@ -1,0 +1,25 @@
+<button
+  class="conversation-item"
+  type="button"
+  [class.conversation-item--selected]="selected"
+  [attr.aria-current]="selected ? 'true' : null"
+  (click)="selectedConversation.emit(conversation.id)"
+>
+  <span class="conversation-item__content">
+    <span class="conversation-item__title">{{ title() }}</span>
+    <span class="conversation-item__preview">{{ preview() }}</span>
+  </span>
+  <span class="conversation-item__meta">
+    @if (timestamp()) {
+      <span class="conversation-item__time">{{ timestamp() }}</span>
+    }
+    @if (showUnreadBadge()) {
+      <span
+        class="conversation-item__unread"
+        [attr.aria-label]="conversation.unreadCount + ' unread messages'"
+      >
+        {{ conversation.unreadCount }}
+      </span>
+    }
+  </span>
+</button>
