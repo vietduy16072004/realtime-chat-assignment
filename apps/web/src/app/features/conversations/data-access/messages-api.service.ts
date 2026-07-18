@@ -5,8 +5,14 @@ import { Observable, throwError } from 'rxjs';
 import { ApiUrlBuilder } from '../../../core/http/api-url-builder';
 import { normalizeConversationId } from '../models/conversation-id';
 import {
+  acceptedImageMimeTypes,
+  maximumImageUploadBytes,
+} from '../models/image-file-validation';
+import {
   ConversationMessage,
+  MediaAssetResponse,
   MessagePage,
+  SendImageMessageRequest,
   SendTextMessageRequest,
 } from '../models/message.models';
 
@@ -76,6 +82,70 @@ export class MessagesApi {
     return this.http.post<ConversationMessage>(
       this.urls.build(`/conversations/${normalizedConversationId}/messages`),
       request,
+    );
+  }
+
+  uploadImage(file: File): Observable<MediaAssetResponse> {
+    if (file.size <= 0) {
+      return invalidRequest('Choose a non-empty image file.');
+    }
+    if (file.size > maximumImageUploadBytes) {
+      return invalidRequest('Images cannot exceed 10 MiB.');
+    }
+    if (!acceptedImageMimeTypes.some((contentType) => contentType === file.type)) {
+      return invalidRequest('Only JPEG and PNG images are supported.');
+    }
+
+    const form = new FormData();
+    form.append('file', file, file.name);
+    return this.http.post<MediaAssetResponse>(this.urls.build('/media/images'), form);
+  }
+
+  sendImageMessage(
+    conversationId: string,
+    clientMessageId: string,
+    mediaAssetId: string,
+    caption: string,
+  ): Observable<ConversationMessage> {
+    const normalizedConversationId = normalizeConversationId(conversationId);
+    const normalizedClientMessageId = normalizeConversationId(clientMessageId);
+    const normalizedMediaAssetId = normalizeConversationId(mediaAssetId);
+    if (!normalizedConversationId) {
+      return invalidRequest('A valid conversation id is required.');
+    }
+    if (!normalizedClientMessageId) {
+      return invalidRequest('A valid client message id is required.');
+    }
+    if (!normalizedMediaAssetId) {
+      return invalidRequest('A valid media asset id is required.');
+    }
+
+    const normalizedCaption = caption.trim();
+    if (normalizedCaption.length > maximumTextMessageLength) {
+      return invalidRequest(`Image captions cannot exceed ${maximumTextMessageLength} characters.`);
+    }
+
+    const request: SendImageMessageRequest = {
+      clientMessageId: normalizedClientMessageId,
+      mediaAssetId: normalizedMediaAssetId,
+      caption: normalizedCaption || null,
+      replyToMessageId: null,
+    };
+    return this.http.post<ConversationMessage>(
+      this.urls.build(`/conversations/${normalizedConversationId}/messages/image`),
+      request,
+    );
+  }
+
+  loadImageContent(mediaAssetId: string): Observable<Blob> {
+    const normalizedMediaAssetId = normalizeConversationId(mediaAssetId);
+    if (!normalizedMediaAssetId) {
+      return invalidRequest('A valid media asset id is required.');
+    }
+
+    return this.http.get(
+      this.urls.build(`/media/images/${normalizedMediaAssetId}/content`),
+      { responseType: 'blob' },
     );
   }
 

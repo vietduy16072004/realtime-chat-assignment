@@ -20,7 +20,9 @@ import {
 import { ApiError, ApiErrorCategory } from '../../../core/http/api-error';
 import { AuthFacade } from '../../auth/data-access/auth.facade';
 import { normalizeConversationId } from '../models/conversation-id';
-import { ConversationMessage } from '../models/message.models';
+import { validateImageFile } from '../models/image-file-validation';
+import { ConversationMessage, MediaAssetResponse } from '../models/message.models';
+import { BROWSER_OBJECT_URLS } from '../presentation/browser-object-urls';
 import {
   ChatRealtimeNotification,
   ChatRealtimeService,
@@ -73,6 +75,21 @@ interface ActiveSendOperation {
   readonly result: Promise<ConversationMessage>;
 }
 
+export interface SelectedImageAttachment {
+  readonly file: File;
+  readonly previewUrl: string;
+  readonly uploadedAsset: MediaAssetResponse | null;
+  readonly clientMessageId: string | null;
+}
+
+interface ActiveImageSendOperation {
+  readonly conversationId: string;
+  readonly normalizedCaption: string;
+  readonly sessionUserId: string;
+  readonly token: object;
+  readonly result: Promise<ConversationMessage>;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ConversationMessagesFacade {
   private readonly messagesApi = inject(MessagesApi);
@@ -80,6 +97,7 @@ export class ConversationMessagesFacade {
   private readonly auth = inject(AuthFacade);
   private readonly realtime = inject(ChatRealtimeService);
   private readonly clientMessageIdFactory = inject(CLIENT_MESSAGE_ID_FACTORY);
+  private readonly objectUrls = inject(BROWSER_OBJECT_URLS);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly activeConversationIdState = signal<string | null>(null);
@@ -89,6 +107,11 @@ export class ConversationMessagesFacade {
   private readonly sendingState = signal(false);
   private readonly loadErrorState = signal<MessagesFeatureError | null>(null);
   private readonly sendErrorState = signal<MessagesFeatureError | null>(null);
+  private readonly selectedImageState = signal<SelectedImageAttachment | null>(null);
+  private readonly imageValidatingState = signal(false);
+  private readonly imageUploadingState = signal(false);
+  private readonly imageSendingState = signal(false);
+  private readonly imageErrorState = signal<MessagesFeatureError | null>(null);
   private readonly nextCursorState = signal<string | null>(null);
   private readonly hasMoreState = signal(false);
 
@@ -101,6 +124,8 @@ export class ConversationMessagesFacade {
   private activeInitialLoadToken: object | null = null;
   private activeOlderLoadToken: object | null = null;
   private activeSend: ActiveSendOperation | null = null;
+  private activeImageValidationToken: object | null = null;
+  private activeImageSend: ActiveImageSendOperation | null = null;
   private readonly receiptOperations = new Map<string, ReceiptOperation>();
   private sessionUserId: string | null = null;
 
@@ -111,6 +136,11 @@ export class ConversationMessagesFacade {
   readonly sending = this.sendingState.asReadonly();
   readonly loadError = this.loadErrorState.asReadonly();
   readonly sendError = this.sendErrorState.asReadonly();
+  readonly selectedImage = this.selectedImageState.asReadonly();
+  readonly imageValidating = this.imageValidatingState.asReadonly();
+  readonly imageUploading = this.imageUploadingState.asReadonly();
+  readonly imageSending = this.imageSendingState.asReadonly();
+  readonly imageError = this.imageErrorState.asReadonly();
   readonly nextCursor = this.nextCursorState.asReadonly();
   readonly hasMore = this.hasMoreState.asReadonly();
   readonly connectionState = this.realtime.connectionState;
@@ -267,6 +297,9 @@ export class ConversationMessagesFacade {
       return this.rejectSendValidation('Message text cannot exceed 4000 characters.');
     }
 
+    if (this.activeImageSend) {
+      return this.rejectSendValidation('Wait for the image message to finish sending.');
+    }
     if (this.activeSend) {
       return this.activeSend.conversationId === conversationId &&
         this.activeSend.normalizedText === normalizedText
@@ -317,8 +350,177 @@ export class ConversationMessagesFacade {
     return result;
   }
 
+  async selectImage(file: File): Promise<void> {
+    if (!this.activeConversationIdState() || !this.sessionUserId) {
+      return this.rejectImageValidation('Select a conversation before choosing an image.');
+    }
+    if (this.activeSend || this.activeImageSend) {
+      return this.rejectImageValidation('Wait for the active message to finish sending.');
+    }
+
+    const token = {};
+    this.activeImageValidationToken = token;
+    this.imageValidatingState.set(true);
+    this.imageErrorState.set(null);
+    try {
+      const result = await validateImageFile(file);
+      if (this.activeImageValidationToken !== token) {
+        return;
+      }
+      if (!result.valid) {
+        this.imageErrorState.set({
+          message: result.message,
+          category: 'validation',
+          status: null,
+        });
+        return;
+      }
+
+      const previewUrl = this.objectUrls.create(file);
+      const previous = this.selectedImageState();
+      this.selectedImageState.set({
+        file,
+        previewUrl,
+        uploadedAsset: null,
+        clientMessageId: null,
+      });
+      if (previous) {
+        this.objectUrls.revoke(previous.previewUrl);
+      }
+    } catch {
+      if (this.activeImageValidationToken === token) {
+        this.imageErrorState.set({
+          message: 'The selected image could not be validated.',
+          category: 'unexpected',
+          status: null,
+        });
+      }
+    } finally {
+      if (this.activeImageValidationToken === token) {
+        this.activeImageValidationToken = null;
+        this.imageValidatingState.set(false);
+      }
+    }
+  }
+
+  removeSelectedImage(): void {
+    if (this.activeImageSend) {
+      return;
+    }
+    this.releaseSelectedImage();
+    this.imageErrorState.set(null);
+  }
+
+  sendImage(caption: string): Promise<ConversationMessage> {
+    const conversationId = this.activeConversationIdState();
+    const sessionUserId = this.sessionUserId;
+    const selection = this.selectedImageState();
+    if (!conversationId || !sessionUserId) {
+      return this.rejectImageSend('Select a conversation before sending an image.');
+    }
+    if (!selection) {
+      return this.rejectImageSend('Choose an image before sending.');
+    }
+
+    const normalizedCaption = caption.trim();
+    if (normalizedCaption.length > 4_000) {
+      return this.rejectImageSend('Image captions cannot exceed 4000 characters.');
+    }
+    if (this.activeSend) {
+      return this.rejectImageSend('Wait for the text message to finish sending.');
+    }
+    if (this.activeImageSend) {
+      return this.activeImageSend.conversationId === conversationId &&
+        this.activeImageSend.normalizedCaption === normalizedCaption
+        ? this.activeImageSend.result
+        : Promise.reject(new RangeError('Another image message is already being sent.'));
+    }
+
+    const clientMessageId = selection.clientMessageId ?? normalizeConversationId(this.clientMessageIdFactory());
+    if (!clientMessageId) {
+      return this.rejectImageSend('A valid client message id could not be generated.');
+    }
+
+    const preparedSelection = { ...selection, clientMessageId };
+    this.selectedImageState.set(preparedSelection);
+    const token = {};
+    let stage: 'upload' | 'send' = preparedSelection.uploadedAsset ? 'send' : 'upload';
+    this.imageUploadingState.set(!preparedSelection.uploadedAsset);
+    this.imageSendingState.set(false);
+    this.imageErrorState.set(null);
+
+    const result = (async () => {
+      let asset = preparedSelection.uploadedAsset;
+      if (!asset) {
+        const upload = await firstValueFrom(
+          this.messagesApi
+            .uploadImage(preparedSelection.file)
+            .pipe(takeUntil(this.operationCancellation), defaultIfEmpty(messageOperationCancelled)),
+        );
+        if (upload === messageOperationCancelled) {
+          throw new MessageOperationCancelledError();
+        }
+        asset = upload;
+        if (this.isImageSendCurrent(token, conversationId, sessionUserId)) {
+          const currentSelection = this.selectedImageState();
+          if (currentSelection?.previewUrl === preparedSelection.previewUrl) {
+            this.selectedImageState.set({ ...currentSelection, uploadedAsset: asset });
+          }
+        }
+      }
+
+      stage = 'send';
+      if (this.isImageSendCurrent(token, conversationId, sessionUserId)) {
+        this.imageUploadingState.set(false);
+        this.imageSendingState.set(true);
+      }
+      const outcome = await firstValueFrom(
+        this.messagesApi
+          .sendImageMessage(conversationId, clientMessageId, asset.id, normalizedCaption)
+          .pipe(takeUntil(this.operationCancellation), defaultIfEmpty(messageOperationCancelled)),
+      );
+      if (outcome === messageOperationCancelled) {
+        throw new MessageOperationCancelledError();
+      }
+      if (this.isImageSendCurrent(token, conversationId, sessionUserId)) {
+        this.messagesState.set(mergeMessages(this.messagesState(), [outcome]));
+        this.conversations.reloadConversations();
+        this.releaseSelectedImage();
+      }
+      return outcome;
+    })()
+      .catch((error: unknown) => {
+        if (
+          !(error instanceof MessageOperationCancelledError) &&
+          this.isImageSendCurrent(token, conversationId, sessionUserId)
+        ) {
+          this.imageErrorState.set(
+            toFeatureError(
+              error,
+              stage === 'upload' ? 'The image could not be uploaded.' : 'The image message could not be sent.',
+            ),
+          );
+        }
+        throw error;
+      })
+      .finally(() => {
+        if (this.isImageSendCurrent(token, conversationId, sessionUserId)) {
+          this.activeImageSend = null;
+          this.imageUploadingState.set(false);
+          this.imageSendingState.set(false);
+        }
+      });
+
+    this.activeImageSend = { conversationId, normalizedCaption, sessionUserId, token, result };
+    return result;
+  }
+
   clearSendError(): void {
     this.sendErrorState.set(null);
+  }
+
+  clearImageError(): void {
+    this.imageErrorState.set(null);
   }
 
   retryConnection(): Promise<void> {
@@ -527,6 +729,17 @@ export class ConversationMessagesFacade {
     return Promise.reject(error);
   }
 
+  private rejectImageValidation(message: string): Promise<void> {
+    this.imageErrorState.set({ message, category: 'validation', status: null });
+    return Promise.reject(new RangeError(message));
+  }
+
+  private rejectImageSend(message: string): Promise<never> {
+    const error = new RangeError(message);
+    this.imageErrorState.set(toFeatureError(error, message));
+    return Promise.reject(error);
+  }
+
   private isSessionCurrent(sessionUserId: string): boolean {
     const currentUserId = this.auth.currentUser()?.id;
     return (
@@ -568,6 +781,18 @@ export class ConversationMessagesFacade {
     );
   }
 
+  private isImageSendCurrent(
+    token: object,
+    conversationId: string,
+    sessionUserId: string,
+  ): boolean {
+    return (
+      this.activeImageSend?.token === token &&
+      this.activeConversationIdState() === conversationId &&
+      this.isSessionCurrent(sessionUserId)
+    );
+  }
+
   private cancelInitialLoad(): void {
     const subscription = this.initialLoadSubscription;
     this.activeInitialLoadToken = null;
@@ -586,6 +811,12 @@ export class ConversationMessagesFacade {
     this.loadingOlderState.set(false);
     this.activeSend = null;
     this.sendingState.set(false);
+    this.activeImageValidationToken = null;
+    this.imageValidatingState.set(false);
+    this.activeImageSend = null;
+    this.imageUploadingState.set(false);
+    this.imageSendingState.set(false);
+    this.releaseSelectedImage();
   }
 
   private clearTimelineState(): void {
@@ -595,8 +826,17 @@ export class ConversationMessagesFacade {
     this.sendingState.set(false);
     this.loadErrorState.set(null);
     this.sendErrorState.set(null);
+    this.imageErrorState.set(null);
     this.nextCursorState.set(null);
     this.hasMoreState.set(false);
+  }
+
+  private releaseSelectedImage(): void {
+    const selection = this.selectedImageState();
+    this.selectedImageState.set(null);
+    if (selection) {
+      this.objectUrls.revoke(selection.previewUrl);
+    }
   }
 }
 

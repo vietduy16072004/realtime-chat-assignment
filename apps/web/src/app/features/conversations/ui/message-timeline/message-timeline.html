@@ -55,9 +55,16 @@
                     {{ timestampLabel(message.createdAt) }}
                   </time>
                 </header>
-                <p [class.timeline__unsupported]="message.type !== 'Text' || message.isDeleted">
-                  {{ messageText(message) }}
-                </p>
+                @if (!message.isDeleted && message.type === 'Image' && message.media) {
+                  <app-message-image [media]="message.media" />
+                  @if (message.text) {
+                    <p class="timeline__caption">{{ message.text }}</p>
+                  }
+                } @else {
+                  <p [class.timeline__unsupported]="message.type !== 'Text' || message.isDeleted">
+                    {{ messageText(message) }}
+                  </p>
+                }
               </article>
             </li>
           }
