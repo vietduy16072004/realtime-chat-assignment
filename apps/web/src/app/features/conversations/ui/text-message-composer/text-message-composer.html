@@ -1,29 +1,56 @@
 <form class="message-composer" (submit)="submit($event)">
-  <label for="text-message-draft">Message</label>
+  <div class="message-composer__heading">
+    <label for="text-message-draft">{{ selectedImage ? 'Caption (optional)' : 'Message' }}</label>
+    <label class="message-composer__attachment" [class.message-composer__attachment--disabled]="busy()">
+      <span>{{ selectedImage ? 'Change image' : 'Attach image' }}</span>
+      <input
+        class="message-composer__file-input"
+        type="file"
+        [accept]="acceptedImageTypes"
+        [disabled]="busy()"
+        aria-label="Choose a JPEG or PNG image"
+        (change)="onFileSelected($event)"
+      />
+    </label>
+  </div>
+
+  @if (selectedImage) {
+    <section class="message-composer__preview" aria-label="Selected image preview">
+      <img [src]="selectedImage.previewUrl" [alt]="'Preview: ' + selectedImage.file.name" />
+      <div>
+        <strong>{{ selectedImage.file.name }}</strong>
+        <span>{{ formatFileSize(selectedImage.file.size) }}</span>
+      </div>
+      <button type="button" [disabled]="busy()" (click)="imageRemoved.emit()">Remove</button>
+    </section>
+  }
+
   <div class="message-composer__row">
     <textarea
       id="text-message-draft"
       rows="2"
       [attr.maxlength]="maximumLength"
       [value]="draft"
-      [disabled]="sending"
+      [disabled]="busy()"
       aria-describedby="text-message-hint"
-      placeholder="Write a message"
+      [placeholder]="selectedImage ? 'Add a caption' : 'Write a message'"
       (input)="onDraftInput($event)"
       (keydown)="onDraftKeydown($event)"
     ></textarea>
     <button type="submit" [disabled]="!canSubmit()">
-      {{ sending ? 'Sendingâ€¦' : 'Send' }}
+      {{ imageValidating ? 'Validating…' : imageUploading ? 'Uploading…' : (sending || imageSending) ? 'Sending…' : 'Send' }}
     </button>
   </div>
+
   <div id="text-message-hint" class="message-composer__hint">
     <span>Enter to send · Shift+Enter for a new line · Up to {{ maximumLength }} characters.</span>
     <span>{{ draft.length }} / {{ maximumLength }}</span>
   </div>
-  @if (error) {
+
+  @if (imageError || error; as activeError) {
     <div class="message-composer__error" role="alert">
-      <span>{{ error.message }}</span>
-      <button type="button" (click)="errorDismissed.emit()">Dismiss</button>
+      <span>{{ activeError.message }}</span>
+      <button type="button" (click)="dismissError()">Dismiss</button>
     </div>
   }
 </form>

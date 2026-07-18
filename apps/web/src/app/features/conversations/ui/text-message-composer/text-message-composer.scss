@@ -16,6 +16,81 @@ label {
   font-weight: 700;
 }
 
+.message-composer__heading {
+  align-items: center;
+  display: flex;
+  gap: var(--space-3);
+  justify-content: space-between;
+}
+
+.message-composer__attachment {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  display: inline-flex;
+  min-height: 2.5rem;
+  padding: var(--space-2) var(--space-3);
+}
+
+.message-composer__attachment--disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.message-composer__file-input {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  width: 1px;
+}
+
+.message-composer__preview {
+  align-items: center;
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: var(--space-3);
+}
+
+.message-composer__preview img {
+  border-radius: var(--radius-sm);
+  height: 4.5rem;
+  object-fit: cover;
+  width: 4.5rem;
+}
+
+.message-composer__preview div {
+  display: grid;
+  min-width: 0;
+}
+
+.message-composer__preview strong,
+.message-composer__preview span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-composer__preview span {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.message-composer__preview button {
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  font: inherit;
+  min-height: 2.5rem;
+  padding: var(--space-2) var(--space-3);
+}
+
 .message-composer__row {
   align-items: stretch;
   display: flex;
@@ -83,6 +158,24 @@ textarea:disabled {
 }
 
 @media (max-width: 36rem) {
+  .message-composer__heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .message-composer__attachment {
+    justify-content: center;
+  }
+
+  .message-composer__preview {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .message-composer__preview button {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
   .message-composer__row {
     flex-direction: column;
   }

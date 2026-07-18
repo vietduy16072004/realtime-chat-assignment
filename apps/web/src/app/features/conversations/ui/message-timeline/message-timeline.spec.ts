@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { ComponentFixture } from '@angular/core/testing';
+import { of } from 'rxjs';
 
+import { MessagesApi } from '../../data-access/messages-api.service';
 import { ConversationMessage } from '../../models/message.models';
+import { BROWSER_OBJECT_URLS } from '../../presentation/browser-object-urls';
 import { MessageTimeline } from './message-timeline';
 
 const currentUserId = '00000000-0000-0000-0000-000000000501';
@@ -29,7 +32,23 @@ function message(overrides: Partial<ConversationMessage> = {}): ConversationMess
 
 describe('MessageTimeline', () => {
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [MessageTimeline] }).compileComponents();
+    await TestBed.configureTestingModule({
+      imports: [MessageTimeline],
+      providers: [
+        {
+          provide: MessagesApi,
+          useValue: {
+            loadImageContent: vi.fn(() =>
+              of(new Blob([new Uint8Array([1])], { type: 'image/png' })),
+            ),
+          },
+        },
+        {
+          provide: BROWSER_OBJECT_URLS,
+          useValue: { create: vi.fn(() => 'blob:timeline-image'), revoke: vi.fn() },
+        },
+      ],
+    }).compileComponents();
   });
 
   it('renders no-selection, loading, empty, and load-error states', () => {
@@ -144,6 +163,34 @@ describe('MessageTimeline', () => {
     fixture.detectChanges();
     expect(text(fixture)).toContain('Message deleted');
     expect(text(fixture)).toContain('Unsupported message type');
+  });
+
+  it('renders an image message and optional caption without exposing its content URL', () => {
+    const fixture = TestBed.createComponent(MessageTimeline);
+    fixture.componentRef.setInput('activeConversationId', conversationId);
+    fixture.componentRef.setInput('messages', [
+      message({
+        type: 'Image',
+        text: 'Holiday photo',
+        media: {
+          id: '00000000-0000-0000-0000-000000000511',
+          originalFileName: 'holiday.png',
+          contentType: 'image/png',
+          sizeBytes: 1,
+          width: 1,
+          height: 1,
+          contentUrl: '/api/media/images/00000000-0000-0000-0000-000000000511/content',
+        },
+      }),
+    ]);
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('app-message-image img')?.getAttribute('src')).toContain(
+      'blob:timeline-image',
+    );
+    expect(element.textContent).toContain('Holiday photo');
+    expect(element.innerHTML).not.toContain('/api/media/images/');
   });
 
   it('emits older-page, retry, and reconnect actions from accessible controls', () => {

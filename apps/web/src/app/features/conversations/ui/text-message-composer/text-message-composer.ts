@@ -1,7 +1,11 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 
-import { MessagesFeatureError } from '../../data-access/conversation-messages.facade';
+import {
+  MessagesFeatureError,
+  SelectedImageAttachment,
+} from '../../data-access/conversation-messages.facade';
 import { maximumTextMessageLength } from '../../data-access/messages-api.service';
+import { acceptedImageTypes } from '../../models/image-file-validation';
 
 @Component({
   selector: 'app-text-message-composer',
@@ -13,12 +17,22 @@ export class TextMessageComposer {
   @Input() draft = '';
   @Input() sending = false;
   @Input() error: MessagesFeatureError | null = null;
+  @Input() selectedImage: SelectedImageAttachment | null = null;
+  @Input() imageValidating = false;
+  @Input() imageUploading = false;
+  @Input() imageSending = false;
+  @Input() imageError: MessagesFeatureError | null = null;
 
   @Output() readonly draftChanged = new EventEmitter<string>();
   @Output() readonly submitted = new EventEmitter<string>();
+  @Output() readonly imageSelected = new EventEmitter<File>();
+  @Output() readonly imageRemoved = new EventEmitter<void>();
+  @Output() readonly imageSubmitted = new EventEmitter<string>();
   @Output() readonly errorDismissed = new EventEmitter<void>();
+  @Output() readonly imageErrorDismissed = new EventEmitter<void>();
 
   readonly maximumLength = maximumTextMessageLength;
+  readonly acceptedImageTypes = acceptedImageTypes;
 
   onDraftInput(event: Event): void {
     this.draftChanged.emit((event.target as HTMLTextAreaElement).value);
@@ -33,9 +47,41 @@ export class TextMessageComposer {
     this.emitSubmission();
   }
 
+  onFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.item(0);
+    input.value = '';
+    if (file) {
+      this.imageSelected.emit(file);
+    }
+  }
+
   canSubmit(): boolean {
     const normalizedLength = this.draft.trim().length;
-    return !this.sending && normalizedLength > 0 && normalizedLength <= this.maximumLength;
+    if (this.busy()) {
+      return false;
+    }
+    return this.selectedImage
+      ? normalizedLength <= this.maximumLength
+      : normalizedLength > 0 && normalizedLength <= this.maximumLength;
+  }
+
+  busy(): boolean {
+    return this.sending || this.imageValidating || this.imageUploading || this.imageSending;
+  }
+
+  formatFileSize(sizeBytes: number): string {
+    return sizeBytes < 1024 * 1024
+      ? `${Math.max(1, Math.round(sizeBytes / 1024))} KB`
+      : `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  dismissError(): void {
+    if (this.imageError) {
+      this.imageErrorDismissed.emit();
+    } else {
+      this.errorDismissed.emit();
+    }
   }
 
   submit(event: Event): void {
@@ -45,7 +91,12 @@ export class TextMessageComposer {
 
   private emitSubmission(): void {
     if (this.canSubmit()) {
-      this.submitted.emit(this.draft.trim());
+      const normalizedDraft = this.draft.trim();
+      if (this.selectedImage) {
+        this.imageSubmitted.emit(normalizedDraft);
+      } else {
+        this.submitted.emit(normalizedDraft);
+      }
     }
   }
 }

@@ -1,6 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 
+import { SelectedImageAttachment } from '../../data-access/conversation-messages.facade';
 import { TextMessageComposer } from './text-message-composer';
+
+const selectedImage: SelectedImageAttachment = {
+  file: new File(['image'], 'photo.png', { type: 'image/png' }),
+  previewUrl: 'blob:preview',
+  uploadedAsset: null,
+  clientMessageId: null,
+};
 
 describe('TextMessageComposer', () => {
   beforeEach(async () => {
@@ -102,6 +110,79 @@ describe('TextMessageComposer', () => {
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe('Keep this draft');
     expect(element.textContent).toContain('Message could not be sent.');
+    element.querySelector<HTMLButtonElement>('.message-composer__error button')?.click();
+    expect(dismissed).toHaveBeenCalledOnce();
+  });
+
+  it('exposes an accessible JPEG/PNG picker and emits the selected file', () => {
+    const fixture = TestBed.createComponent(TextMessageComposer);
+    const emitted = vi.fn();
+    fixture.componentInstance.imageSelected.subscribe(emitted);
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      'input[type="file"]',
+    )!;
+    const file = new File(['image'], 'photo.png', { type: 'image/png' });
+    Object.defineProperty(input, 'files', { configurable: true, value: { 0: file, length: 1, item: () => file } });
+    input.dispatchEvent(new Event('change'));
+
+    expect(input.accept).toBe('image/jpeg,image/png');
+    expect(input.getAttribute('aria-label')).toContain('JPEG or PNG');
+    expect(emitted).toHaveBeenCalledExactlyOnceWith(file);
+  });
+
+  it('renders selected image metadata, removes it, and submits an optional caption', () => {
+    const fixture = TestBed.createComponent(TextMessageComposer);
+    const removed = vi.fn();
+    const submitted = vi.fn();
+    fixture.componentInstance.imageRemoved.subscribe(removed);
+    fixture.componentInstance.imageSubmitted.subscribe(submitted);
+    fixture.componentRef.setInput('selectedImage', selectedImage);
+    fixture.componentRef.setInput('draft', '  Caption  ');
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector<HTMLImageElement>('.message-composer__preview img')?.src).toContain(
+      'blob:preview',
+    );
+    expect(element.textContent).toContain('photo.png');
+    element.querySelector<HTMLButtonElement>('.message-composer__preview button')?.click();
+    element.querySelector<HTMLFormElement>('form')?.requestSubmit();
+
+    expect(removed).toHaveBeenCalledOnce();
+    expect(submitted).toHaveBeenCalledExactlyOnceWith('Caption');
+  });
+
+  it('allows an image without caption and disables all composer actions while uploading', () => {
+    const fixture = TestBed.createComponent(TextMessageComposer);
+    const submitted = vi.fn();
+    fixture.componentInstance.imageSubmitted.subscribe(submitted);
+    fixture.componentRef.setInput('selectedImage', selectedImage);
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLFormElement>('form')?.requestSubmit();
+    expect(submitted).toHaveBeenCalledExactlyOnceWith('');
+
+    fixture.componentRef.setInput('imageUploading', true);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector<HTMLTextAreaElement>('textarea')?.disabled).toBe(true);
+    expect(element.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(true);
+    expect(element.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+    expect(element.textContent).toContain('Uploading');
+  });
+
+  it('renders safe image validation errors and emits the image dismissal action', () => {
+    const fixture = TestBed.createComponent(TextMessageComposer);
+    const dismissed = vi.fn();
+    fixture.componentInstance.imageErrorDismissed.subscribe(dismissed);
+    fixture.componentRef.setInput('imageError', {
+      message: 'Only JPEG and PNG images are supported.',
+      category: 'validation',
+      status: null,
+    });
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('JPEG and PNG');
     element.querySelector<HTMLButtonElement>('.message-composer__error button')?.click();
     expect(dismissed).toHaveBeenCalledOnce();
   });

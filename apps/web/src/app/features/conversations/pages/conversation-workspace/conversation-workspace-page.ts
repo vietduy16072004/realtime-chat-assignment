@@ -160,6 +160,30 @@ export class ConversationWorkspacePage implements OnInit {
     }
   }
 
+  async selectImage(file: File): Promise<void> {
+    try {
+      await this.messageState.selectImage(file);
+    } catch {
+      // Safe validation failures are exposed by the messaging facade.
+    }
+  }
+
+  removeSelectedImage(): void {
+    this.messageState.removeSelectedImage();
+  }
+
+  async sendImageMessage(caption: string): Promise<void> {
+    try {
+      await this.messageState.sendImage(caption);
+      this.messageDraft.set('');
+    } catch (error: unknown) {
+      if (error instanceof MessageOperationCancelledError) {
+        return;
+      }
+      // Safe upload and send failures are exposed by the messaging facade.
+    }
+  }
+
   async logout(): Promise<void> {
     if (this.logoutInFlight()) {
       return;

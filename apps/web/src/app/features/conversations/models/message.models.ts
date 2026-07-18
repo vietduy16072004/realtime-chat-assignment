@@ -59,6 +59,25 @@ export interface SendTextMessageRequest {
   readonly replyToMessageId: string | null;
 }
 
+export interface MediaAssetResponse {
+  readonly id: string;
+  readonly originalFileName: string;
+  readonly contentType: string;
+  readonly sizeBytes: number;
+  readonly width: number;
+  readonly height: number;
+  readonly createdAt: string;
+  readonly contentUrl: string;
+  readonly isAttached: boolean;
+}
+
+export interface SendImageMessageRequest {
+  readonly clientMessageId: string;
+  readonly mediaAssetId: string;
+  readonly caption: string | null;
+  readonly replyToMessageId: string | null;
+}
+
 export function isKnownMessageType(value: string): value is KnownMessageType {
   return value === 'Text' || value === 'Image' || value === 'System';
 }

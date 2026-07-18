@@ -141,6 +141,11 @@ function createMessagesFacadeFake() {
   const sending = signal(false);
   const loadError = signal<ReturnType<ConversationMessagesFacade['loadError']>>(null);
   const sendError = signal<ReturnType<ConversationMessagesFacade['sendError']>>(null);
+  const selectedImage = signal<ReturnType<ConversationMessagesFacade['selectedImage']>>(null);
+  const imageValidating = signal(false);
+  const imageUploading = signal(false);
+  const imageSending = signal(false);
+  const imageError = signal<ReturnType<ConversationMessagesFacade['imageError']>>(null);
   const hasMore = signal(false);
   const connectionState = signal<RealtimeConnectionState>('connected');
 
@@ -152,13 +157,22 @@ function createMessagesFacadeFake() {
     sending,
     loadError,
     sendError,
+    selectedImage,
+    imageValidating,
+    imageUploading,
+    imageSending,
+    imageError,
     hasMore,
     connectionState,
     setActiveConversationId: vi.fn((id: string | null) => activeConversationId.set(id)),
     retryInitialLoad: vi.fn(),
     loadOlderMessages: vi.fn(),
     sendText: vi.fn(async () => undefined),
+    selectImage: vi.fn(async () => undefined),
+    removeSelectedImage: vi.fn(() => selectedImage.set(null)),
+    sendImage: vi.fn(async () => undefined),
     clearSendError: vi.fn(() => sendError.set(null)),
+    clearImageError: vi.fn(() => imageError.set(null)),
     retryConnection: vi.fn(async () => undefined),
   };
 }
@@ -567,6 +581,27 @@ describe('ConversationWorkspacePage', () => {
 
     configured.messages.sendText.mockResolvedValueOnce(undefined);
     await fixture.componentInstance.sendTextMessage('Keep me');
+    expect(fixture.componentInstance.messageDraft()).toBe('');
+  });
+
+  it('delegates image selection and clears the caption only after image-send success', async () => {
+    const facade = createFacadeFake();
+    facade.selectedConversation.set(summary);
+    const configured = await configure(facade, undefined, summary.id);
+    const fixture = TestBed.createComponent(ConversationWorkspacePage);
+    fixture.detectChanges();
+    const file = new File(['image'], 'photo.png', { type: 'image/png' });
+
+    await fixture.componentInstance.selectImage(file);
+    expect(configured.messages.selectImage).toHaveBeenCalledExactlyOnceWith(file);
+
+    fixture.componentInstance.messageDraft.set('Keep caption');
+    configured.messages.sendImage.mockRejectedValueOnce(new Error('send fixture'));
+    await fixture.componentInstance.sendImageMessage('Keep caption');
+    expect(fixture.componentInstance.messageDraft()).toBe('Keep caption');
+
+    configured.messages.sendImage.mockResolvedValueOnce(undefined);
+    await fixture.componentInstance.sendImageMessage('Keep caption');
     expect(fixture.componentInstance.messageDraft()).toBe('');
   });
 });

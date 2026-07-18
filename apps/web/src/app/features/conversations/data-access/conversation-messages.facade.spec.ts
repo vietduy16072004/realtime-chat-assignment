@@ -6,7 +6,12 @@ import { ApiError } from '../../../core/http/api-error';
 import { AuthFacade } from '../../auth/data-access/auth.facade';
 import { UserResponse } from '../../auth/models/auth.models';
 import { ConversationSummary } from '../models/conversation.models';
-import { ConversationMessage, MessagePage } from '../models/message.models';
+import {
+  ConversationMessage,
+  MediaAssetResponse,
+  MessagePage,
+} from '../models/message.models';
+import { BROWSER_OBJECT_URLS } from '../presentation/browser-object-urls';
 import {
   ChatRealtimeNotification,
   ChatRealtimeService,
@@ -26,6 +31,7 @@ const userBId = '00000000-0000-0000-0000-000000000402';
 const directConversationId = '00000000-0000-0000-0000-000000000403';
 const groupConversationId = '00000000-0000-0000-0000-000000000404';
 const clientMessageId = '00000000-0000-0000-0000-000000000405';
+const mediaAssetId = '00000000-0000-0000-0000-000000000406';
 
 function user(id: string): UserResponse {
   return {
@@ -60,6 +66,31 @@ function message(
   };
 }
 
+function imageMessage(id: string): ConversationMessage {
+  return {
+    ...message(id),
+    type: 'Image',
+    text: 'caption',
+    media: {
+      id: mediaAssetId,
+      originalFileName: 'photo.png',
+      contentType: 'image/png',
+      sizeBytes: 9,
+      width: 1,
+      height: 1,
+      contentUrl: `/api/media/images/${mediaAssetId}/content`,
+    },
+  };
+}
+
+function pngFile(name = 'photo.png'): File {
+  return new File(
+    [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00])],
+    name,
+    { type: 'image/png' },
+  );
+}
+
 function conversationSummary(id: string, unreadCount: number): ConversationSummary {
   return {
     id,
@@ -75,6 +106,17 @@ function conversationSummary(id: string, unreadCount: number): ConversationSumma
 }
 
 const emptyPage: MessagePage = { items: [], nextCursor: null, hasMore: false };
+const mediaAsset: MediaAssetResponse = {
+  id: mediaAssetId,
+  originalFileName: 'photo.png',
+  contentType: 'image/png',
+  sizeBytes: 9,
+  width: 1,
+  height: 1,
+  createdAt: '2026-07-18T10:00:00Z',
+  contentUrl: `/api/media/images/${mediaAssetId}/content`,
+  isAttached: false,
+};
 
 describe('ConversationMessagesFacade', () => {
   const currentUser = signal<UserResponse | null>(user(userAId));
@@ -88,6 +130,15 @@ describe('ConversationMessagesFacade', () => {
     ),
     sendTextMessage: vi.fn<
       (conversationId: string, generatedId: string, text: string) => Observable<ConversationMessage>
+    >(),
+    uploadImage: vi.fn<(file: File) => Observable<MediaAssetResponse>>(),
+    sendImageMessage: vi.fn<
+      (
+        conversationId: string,
+        generatedId: string,
+        assetId: string,
+        caption: string,
+      ) => Observable<ConversationMessage>
     >(),
     markMessageDelivered: vi.fn<(conversationId: string, messageId: string) => Observable<void>>(
       () => of(undefined),
@@ -107,6 +158,10 @@ describe('ConversationMessagesFacade', () => {
     setSession: vi.fn(async () => undefined),
     retryConnection: vi.fn(async () => undefined),
   };
+  const objectUrls = {
+    create: vi.fn<(value: Blob) => string>(() => 'blob:preview'),
+    revoke: vi.fn<(url: string) => void>(),
+  };
 
   let facade: ConversationMessagesFacade;
 
@@ -116,6 +171,8 @@ describe('ConversationMessagesFacade', () => {
     messagesApi.loadMessages.mockReset();
     messagesApi.loadMessages.mockReturnValue(of(emptyPage));
     messagesApi.sendTextMessage.mockReset();
+    messagesApi.uploadImage.mockReset();
+    messagesApi.sendImageMessage.mockReset();
     messagesApi.markMessageDelivered.mockReset();
     messagesApi.markMessageDelivered.mockReturnValue(of(undefined));
     messagesApi.markMessageRead.mockReset();
@@ -124,6 +181,9 @@ describe('ConversationMessagesFacade', () => {
     conversations.reloadConversations.mockReset();
     realtime.setSession.mockClear();
     realtime.retryConnection.mockClear();
+    objectUrls.create.mockReset();
+    objectUrls.create.mockReturnValue('blob:preview');
+    objectUrls.revoke.mockReset();
     TestBed.configureTestingModule({
       providers: [
         ConversationMessagesFacade,
@@ -132,6 +192,7 @@ describe('ConversationMessagesFacade', () => {
         { provide: ConversationsFacade, useValue: conversations },
         { provide: ChatRealtimeService, useValue: realtime },
         { provide: CLIENT_MESSAGE_ID_FACTORY, useValue: () => clientMessageId },
+        { provide: BROWSER_OBJECT_URLS, useValue: objectUrls },
       ],
     });
     facade = TestBed.inject(ConversationMessagesFacade);
@@ -262,6 +323,143 @@ describe('ConversationMessagesFacade', () => {
     facade.setActiveConversationId(null);
     await expect(first).rejects.toBeInstanceOf(MessageOperationCancelledError);
     expect(facade.messages()).toEqual([]);
+  });
+
+  it('validates image bytes, replaces previews, and revokes local URLs on removal', async () => {
+    facade.setActiveConversationId(directConversationId);
+    objectUrls.create.mockReturnValueOnce('blob:first').mockReturnValueOnce('blob:second');
+
+    await facade.selectImage(pngFile('first.png'));
+    expect(facade.selectedImage()?.previewUrl).toBe('blob:first');
+    await facade.selectImage(pngFile('second.png'));
+
+    expect(facade.selectedImage()?.file.name).toBe('second.png');
+    expect(objectUrls.revoke).toHaveBeenCalledExactlyOnceWith('blob:first');
+    facade.removeSelectedImage();
+    expect(facade.selectedImage()).toBeNull();
+    expect(objectUrls.revoke).toHaveBeenLastCalledWith('blob:second');
+  });
+
+  it('rejects invalid image content without preview or HTTP', async () => {
+    facade.setActiveConversationId(directConversationId);
+    const invalid = new File(['not an image'], 'fake.png', { type: 'image/png' });
+
+    await facade.selectImage(invalid);
+
+    expect(facade.selectedImage()).toBeNull();
+    expect(facade.imageError()).toMatchObject({ category: 'validation' });
+    expect(objectUrls.create).not.toHaveBeenCalled();
+    expect(messagesApi.uploadImage).not.toHaveBeenCalled();
+  });
+
+  it('shares one image operation, uploads once, merges the server message, and clears preview', async () => {
+    const upload = new Subject<MediaAssetResponse>();
+    const send = new Subject<ConversationMessage>();
+    messagesApi.uploadImage.mockReturnValue(upload);
+    messagesApi.sendImageMessage.mockReturnValue(send);
+    facade.setActiveConversationId(directConversationId);
+    await facade.selectImage(pngFile());
+
+    const first = facade.sendImage('  A caption  ');
+    const duplicate = facade.sendImage('A caption');
+    expect(first).toBe(duplicate);
+    expect(messagesApi.uploadImage).toHaveBeenCalledTimes(1);
+    expect(facade.imageUploading()).toBe(true);
+    expect(facade.imageSending()).toBe(false);
+
+    upload.next(mediaAsset);
+    upload.complete();
+    await Promise.resolve();
+    expect(facade.imageUploading()).toBe(false);
+    expect(facade.imageSending()).toBe(true);
+    expect(messagesApi.sendImageMessage).toHaveBeenCalledWith(
+      directConversationId,
+      clientMessageId,
+      mediaAssetId,
+      'A caption',
+    );
+    const created = imageMessage('00000000-0000-0000-0000-000000000425');
+    send.next(created);
+    send.complete();
+
+    await expect(first).resolves.toEqual(created);
+    expect(facade.messages()).toEqual([created]);
+    expect(facade.selectedImage()).toBeNull();
+    expect(facade.imageSending()).toBe(false);
+    expect(objectUrls.revoke).toHaveBeenCalledWith('blob:preview');
+    expect(conversations.reloadConversations).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses the uploaded asset and client id after send failure without a second upload', async () => {
+    const error = new ApiError('Image send unavailable.', 503, 'unavailable', 'Unavailable');
+    messagesApi.uploadImage.mockReturnValue(of(mediaAsset));
+    messagesApi.sendImageMessage
+      .mockReturnValueOnce(throwError(() => error))
+      .mockReturnValueOnce(of(imageMessage('00000000-0000-0000-0000-000000000426')));
+    facade.setActiveConversationId(directConversationId);
+    await facade.selectImage(pngFile());
+
+    await expect(facade.sendImage('caption')).rejects.toBe(error);
+    expect(facade.selectedImage()?.uploadedAsset).toEqual(mediaAsset);
+    expect(facade.imageError()).toMatchObject({ status: 503, category: 'unavailable' });
+    await expect(facade.sendImage('caption')).resolves.toMatchObject({ type: 'Image' });
+
+    expect(messagesApi.uploadImage).toHaveBeenCalledTimes(1);
+    expect(messagesApi.sendImageMessage).toHaveBeenCalledTimes(2);
+    expect(messagesApi.sendImageMessage.mock.calls[0][1]).toBe(clientMessageId);
+    expect(messagesApi.sendImageMessage.mock.calls[1][1]).toBe(clientMessageId);
+  });
+
+  it('cancels a stale image upload and revokes its preview on route switch', async () => {
+    const upload = new Subject<MediaAssetResponse>();
+    messagesApi.uploadImage.mockReturnValue(upload);
+    facade.setActiveConversationId(directConversationId);
+    await facade.selectImage(pngFile());
+    const pending = facade.sendImage('');
+
+    facade.setActiveConversationId(groupConversationId);
+
+    await expect(pending).rejects.toBeInstanceOf(MessageOperationCancelledError);
+    expect(facade.selectedImage()).toBeNull();
+    expect(facade.imageSending()).toBe(false);
+    expect(objectUrls.revoke).toHaveBeenCalledWith('blob:preview');
+    expect(messagesApi.sendImageMessage).not.toHaveBeenCalled();
+  });
+
+  it('prevents text and image sends from running concurrently', async () => {
+    const upload = new Subject<MediaAssetResponse>();
+    messagesApi.uploadImage.mockReturnValue(upload);
+    facade.setActiveConversationId(directConversationId);
+    await facade.selectImage(pngFile());
+    const imageSend = facade.sendImage('caption');
+
+    await expect(facade.sendText('text while image uploads')).rejects.toBeInstanceOf(RangeError);
+    expect(messagesApi.sendTextMessage).not.toHaveBeenCalled();
+    facade.setActiveConversationId(null);
+    await expect(imageSend).rejects.toBeInstanceOf(MessageOperationCancelledError);
+
+    facade.setActiveConversationId(directConversationId);
+    await facade.selectImage(pngFile('second.png'));
+    const textSend = new Subject<ConversationMessage>();
+    messagesApi.sendTextMessage.mockReturnValue(textSend);
+    const pendingText = facade.sendText('active text');
+    await expect(facade.sendImage('caption')).rejects.toBeInstanceOf(RangeError);
+    expect(messagesApi.uploadImage).toHaveBeenCalledTimes(1);
+    facade.setActiveConversationId(null);
+    await expect(pendingText).rejects.toBeInstanceOf(MessageOperationCancelledError);
+  });
+
+  it('revokes selected image state when the authenticated user changes', async () => {
+    facade.setActiveConversationId(directConversationId);
+    await facade.selectImage(pngFile());
+    expect(facade.selectedImage()).not.toBeNull();
+
+    currentUser.set(user(userBId));
+    TestBed.flushEffects();
+
+    expect(facade.selectedImage()).toBeNull();
+    expect(facade.imageError()).toBeNull();
+    expect(objectUrls.revoke).toHaveBeenCalledWith('blob:preview');
   });
 
   it('clears timeline and cancels operations on logout and user switch', () => {

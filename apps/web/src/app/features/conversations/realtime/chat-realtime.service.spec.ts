@@ -141,6 +141,26 @@ describe('ChatRealtimeService', () => {
     ]);
   });
 
+  it('accepts an image message-created payload as the same REST-resync notification', async () => {
+    const notifications: ChatRealtimeNotification[] = [];
+    service.notifications.subscribe((value) => notifications.push(value));
+    await service.setSession(userA);
+
+    connections[0].emit('message.created', {
+      conversationId,
+      message: {
+        id: messageId,
+        type: 'Image',
+        sender: { userId: userB },
+        media: { id: '00000000-0000-0000-0000-000000000305' },
+      },
+    });
+
+    expect(notifications).toEqual([
+      { sessionUserId: userA, eventName: 'message.created', conversationId, messageId, senderUserId: userB },
+    ]);
+  });
+
   it('exposes reconnect lifecycle and emits one resync signal after reconnect', async () => {
     const reconnected: string[] = [];
     service.reconnected.subscribe((value) => reconnected.push(value));

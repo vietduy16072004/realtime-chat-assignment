@@ -52,9 +52,18 @@
           [draft]="messageDraft()"
           [sending]="messageState.sending()"
           [error]="messageState.sendError()"
+          [selectedImage]="messageState.selectedImage()"
+          [imageValidating]="messageState.imageValidating()"
+          [imageUploading]="messageState.imageUploading()"
+          [imageSending]="messageState.imageSending()"
+          [imageError]="messageState.imageError()"
           (draftChanged)="messageDraft.set($event)"
           (submitted)="sendTextMessage($event)"
+          (imageSelected)="selectImage($event)"
+          (imageRemoved)="removeSelectedImage()"
+          (imageSubmitted)="sendImageMessage($event)"
           (errorDismissed)="messageState.clearSendError()"
+          (imageErrorDismissed)="messageState.clearImageError()"
         />
       }
     </div>

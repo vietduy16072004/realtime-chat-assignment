@@ -5,7 +5,12 @@ import { TestBed } from '@angular/core/testing';
 import { provideAppConfig } from '../../../core/config/app-config';
 import { ApiError } from '../../../core/http/api-error';
 import { apiErrorInterceptor } from '../../../core/http/api-error.interceptor';
-import { ConversationMessage, MessagePage } from '../models/message.models';
+import { maximumImageUploadBytes } from '../models/image-file-validation';
+import {
+  ConversationMessage,
+  MediaAssetResponse,
+  MessagePage,
+} from '../models/message.models';
 import {
   maximumTextMessageLength,
   MessagesApi,
@@ -15,6 +20,7 @@ const conversationId = 'abcdefab-cdef-abcd-efab-cdefabcdefab';
 const messageId = '00000000-0000-0000-0000-000000000201';
 const clientMessageId = '00000000-0000-0000-0000-000000000202';
 const senderId = '00000000-0000-0000-0000-000000000203';
+const mediaAssetId = '00000000-0000-0000-0000-000000000204';
 
 const messageFixture: ConversationMessage = {
   id: messageId,
@@ -30,6 +36,18 @@ const messageFixture: ConversationMessage = {
   isDeleted: false,
   receiptSummary: { recipientCount: 1, deliveredCount: 0, readCount: 0 },
   media: null,
+};
+
+const mediaAssetFixture: MediaAssetResponse = {
+  id: mediaAssetId,
+  originalFileName: 'photo.png',
+  contentType: 'image/png',
+  sizeBytes: 9,
+  width: 1,
+  height: 1,
+  createdAt: '2026-07-18T10:00:00Z',
+  contentUrl: `/api/media/images/${mediaAssetId}/content`,
+  isAttached: false,
 };
 
 describe('MessagesApi', () => {
@@ -152,6 +170,120 @@ describe('MessagesApi', () => {
     request.flush({ ...messageFixture, text });
   });
 
+  it('uploads one image with the exact multipart field and no manual content type', () => {
+    const file = pngFile();
+    let response: MediaAssetResponse | undefined;
+    service.uploadImage(file).subscribe((value) => (response = value));
+
+    const request = httpTesting.expectOne('http://localhost:5157/api/media/images');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toBeInstanceOf(FormData);
+    expect((request.request.body as FormData).get('file')).toBeInstanceOf(File);
+    expect(request.request.headers.has('Content-Type')).toBe(false);
+    request.flush(mediaAssetFixture, { status: 201, statusText: 'Created' });
+
+    expect(response).toEqual(mediaAssetFixture);
+    httpTesting.expectNone(request.request.url);
+  });
+
+  it.each([
+    new File([], 'empty.png', { type: 'image/png' }),
+    new File([new Uint8Array(maximumImageUploadBytes + 1)], 'large.png', { type: 'image/png' }),
+    new File(['GIF89a'], 'image.gif', { type: 'image/gif' }),
+  ])('rejects an invalid image before upload HTTP', (file) => {
+    let error: unknown;
+    service.uploadImage(file).subscribe({ error: (value) => (error = value) });
+    expect(error).toBeInstanceOf(RangeError);
+    httpTesting.expectNone('http://localhost:5157/api/media/images');
+  });
+
+  it('sends one image message with canonical IDs and a trimmed optional caption', () => {
+    const imageMessage = {
+      ...messageFixture,
+      type: 'Image',
+      text: 'A caption',
+      media: {
+        id: mediaAssetId,
+        originalFileName: 'photo.png',
+        contentType: 'image/png',
+        sizeBytes: 9,
+        width: 1,
+        height: 1,
+        contentUrl: `/api/media/images/${mediaAssetId}/content`,
+      },
+    } satisfies ConversationMessage;
+    let response: ConversationMessage | undefined;
+    service
+      .sendImageMessage(
+        conversationId.toUpperCase(),
+        clientMessageId.toUpperCase(),
+        mediaAssetId.toUpperCase(),
+        '  A caption  ',
+      )
+      .subscribe((value) => (response = value));
+
+    const request = httpTesting.expectOne(
+      `http://localhost:5157/api/conversations/${conversationId}/messages/image`,
+    );
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({
+      clientMessageId,
+      mediaAssetId,
+      caption: 'A caption',
+      replyToMessageId: null,
+    });
+    request.flush(imageMessage, { status: 201, statusText: 'Created' });
+    expect(response).toEqual(imageMessage);
+    httpTesting.expectNone(request.request.url);
+  });
+
+  it.each([
+    ['not-a-guid', clientMessageId, mediaAssetId, 'conversation'],
+    [conversationId, 'not-a-guid', mediaAssetId, 'client message'],
+    [conversationId, clientMessageId, 'not-a-guid', 'media asset'],
+  ])('rejects invalid %s image-send identity before HTTP', (conversation, client, media) => {
+    let error: unknown;
+    service.sendImageMessage(conversation, client, media, '').subscribe({
+      error: (value) => (error = value),
+    });
+    expect(error).toBeInstanceOf(RangeError);
+    httpTesting.expectNone((request) => request.url.includes('/messages/image'));
+  });
+
+  it('loads image bytes only from the authenticated backend media endpoint', () => {
+    const bytes = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' });
+    let response: Blob | undefined;
+    service.loadImageContent(mediaAssetId.toUpperCase()).subscribe((value) => (response = value));
+    const request = httpTesting.expectOne(
+      `http://localhost:5157/api/media/images/${mediaAssetId}/content`,
+    );
+    expect(request.request.method).toBe('GET');
+    expect(request.request.responseType).toBe('blob');
+    expect(request.request.url).not.toContain('minio');
+    request.flush(bytes);
+    expect(response).toBe(bytes);
+  });
+
+  it.each([400, 401, 403, 404, 409] as const)(
+    'propagates one image-send failure %i without retry',
+    (status) => {
+      let error: unknown;
+      service.sendImageMessage(conversationId, clientMessageId, mediaAssetId, '').subscribe({
+        error: (value) => (error = value),
+      });
+      const request = httpTesting.expectOne(
+        `http://localhost:5157/api/conversations/${conversationId}/messages/image`,
+      );
+      request.flush(
+        { title: 'Image send failed', status, detail: 'The image could not be sent.' },
+        { status, statusText: 'Request failed' },
+      );
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ status });
+      httpTesting.expectNone(request.request.url);
+    },
+  );
+
   it.each(['delivered', 'read'] as const)(
     'posts the exact idempotent %s receipt endpoint with no request body',
     (receipt) => {
@@ -233,3 +365,11 @@ describe('MessagesApi', () => {
     requests[1].flush(messageFixture, { status: 201, statusText: 'Created' });
   });
 });
+
+function pngFile(): File {
+  return new File(
+    [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00])],
+    'photo.png',
+    { type: 'image/png' },
+  );
+}

@@ -13,9 +13,11 @@ import { MessagesFeatureError } from '../../data-access/conversation-messages.fa
 import { normalizeConversationId } from '../../models/conversation-id';
 import { ConversationMessage } from '../../models/message.models';
 import { RealtimeConnectionState } from '../../realtime/chat-realtime.service';
+import { MessageImage } from '../message-image/message-image';
 
 @Component({
   selector: 'app-message-timeline',
+  imports: [MessageImage],
   templateUrl: './message-timeline.html',
   styleUrl: './message-timeline.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
