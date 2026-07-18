@@ -14,6 +14,10 @@ import { distinctUntilChanged, map } from 'rxjs';
 
 import { AuthFacade } from '../../../auth/data-access/auth.facade';
 import {
+  ConversationMessagesFacade,
+  MessageOperationCancelledError,
+} from '../../data-access/conversation-messages.facade';
+import {
   ConversationOperationCancelledError,
   ConversationsFacade,
 } from '../../data-access/conversations.facade';
@@ -29,6 +33,8 @@ import {
   GroupConversationComposer,
   GroupConversationFormValue,
 } from '../../ui/group-conversation-composer/group-conversation-composer';
+import { MessageTimeline } from '../../ui/message-timeline/message-timeline';
+import { TextMessageComposer } from '../../ui/text-message-composer/text-message-composer';
 
 type ConversationComposerMode = 'none' | 'direct' | 'group';
 
@@ -39,6 +45,8 @@ type ConversationComposerMode = 'none' | 'direct' | 'group';
     ConversationSelection,
     DirectChatSearch,
     GroupConversationComposer,
+    MessageTimeline,
+    TextMessageComposer,
   ],
   templateUrl: './conversation-workspace-page.html',
   styleUrl: './conversation-workspace-page.scss',
@@ -52,7 +60,9 @@ export class ConversationWorkspacePage implements OnInit {
   private returnFocusElement: HTMLElement | null = null;
   readonly auth = inject(AuthFacade);
   readonly conversationState = inject(ConversationsFacade);
+  readonly messageState = inject(ConversationMessagesFacade);
   readonly currentUserId = computed(() => this.auth.currentUser()?.id ?? null);
+  readonly messageDraft = signal('');
   readonly composerMode = signal<ConversationComposerMode>('none');
   readonly directChatSearchOpen = computed(() => this.composerMode() === 'direct');
   readonly groupConversationComposerOpen = computed(() => this.composerMode() === 'group');
@@ -68,9 +78,12 @@ export class ConversationWorkspacePage implements OnInit {
         distinctUntilChanged(),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((conversationId) =>
-        this.conversationState.setSelectedConversationId(conversationId),
-      );
+      .subscribe((conversationId) => {
+        this.conversationState.setSelectedConversationId(conversationId);
+        this.messageState.setActiveConversationId(conversationId);
+        this.messageDraft.set('');
+        this.messageState.clearSendError();
+      });
     this.conversationState.loadConversations();
   }
 
@@ -132,6 +145,18 @@ export class ConversationWorkspacePage implements OnInit {
         return;
       }
       // API and validation failures are exposed through the facade's safe feature error state.
+    }
+  }
+
+  async sendTextMessage(text: string): Promise<void> {
+    try {
+      await this.messageState.sendText(text);
+      this.messageDraft.set('');
+    } catch (error: unknown) {
+      if (error instanceof MessageOperationCancelledError) {
+        return;
+      }
+      // Safe validation and transport errors are exposed by the messaging facade.
     }
   }
 

@@ -10,8 +10,11 @@ import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
 
 import { AuthFacade } from '../../../auth/data-access/auth.facade';
+import { ConversationMessagesFacade } from '../../data-access/conversation-messages.facade';
 import { ConversationDetail, ConversationSummary } from '../../models/conversation.models';
+import { ConversationMessage } from '../../models/message.models';
 import { UserSearchResult } from '../../models/user-search.models';
+import { RealtimeConnectionState } from '../../realtime/chat-realtime.service';
 import {
   ConversationOperationCancelledError,
   ConversationsFacade,
@@ -127,6 +130,36 @@ function createFacadeFake() {
     setSelectedConversationId: vi.fn((id: string | null) => selectedConversationId.set(id)),
     createDirectConversation: vi.fn(async () => detail),
     createGroupConversation: vi.fn(async () => groupDetail),
+  };
+}
+
+function createMessagesFacadeFake() {
+  const activeConversationId = signal<string | null>(null);
+  const messages = signal<readonly ConversationMessage[]>([]);
+  const loading = signal(false);
+  const loadingOlder = signal(false);
+  const sending = signal(false);
+  const loadError = signal<ReturnType<ConversationMessagesFacade['loadError']>>(null);
+  const sendError = signal<ReturnType<ConversationMessagesFacade['sendError']>>(null);
+  const hasMore = signal(false);
+  const connectionState = signal<RealtimeConnectionState>('connected');
+
+  return {
+    activeConversationId,
+    messages,
+    loading,
+    loadingOlder,
+    sending,
+    loadError,
+    sendError,
+    hasMore,
+    connectionState,
+    setActiveConversationId: vi.fn((id: string | null) => activeConversationId.set(id)),
+    retryInitialLoad: vi.fn(),
+    loadOlderMessages: vi.fn(),
+    sendText: vi.fn(async () => undefined),
+    clearSendError: vi.fn(() => sendError.set(null)),
+    retryConnection: vi.fn(async () => undefined),
   };
 }
 
@@ -266,7 +299,8 @@ describe('ConversationWorkspacePage', () => {
     facade.selectedConversation.set(summary);
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('peer-user');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Phase 3.5');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Conversation timeline');
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-text-message-composer')).toBeTruthy();
 
     facade.selectedConversation.set(null);
     facade.conversationsLoading.set(false);
@@ -315,6 +349,9 @@ describe('ConversationWorkspacePage', () => {
     const element = fixture.nativeElement as HTMLElement;
     expect(facade.setSelectedConversationId).toHaveBeenCalledWith(groupSummary.id);
     expect(element.textContent).toContain('Project team');
+    expect(element.querySelector('.selection__information-panel')).toBeNull();
+    element.querySelector<HTMLButtonElement>('.selection__information-button')?.click();
+    fixture.detectChanges();
     expect(element.textContent).toContain('2 members');
     expect(element.textContent).toContain('Your role: Owner');
     expect(element.textContent).not.toContain(groupSummary.id);
@@ -502,6 +539,36 @@ describe('ConversationWorkspacePage', () => {
     expect(fixture.componentInstance.logoutInFlight()).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
   });
+
+  it('synchronizes message identity from route changes and clears an old draft', async () => {
+    const facade = createFacadeFake();
+    const { messages, setRouteConversationId } = await configure(facade);
+    const fixture = TestBed.createComponent(ConversationWorkspacePage);
+    fixture.detectChanges();
+    fixture.componentInstance.messageDraft.set('old draft');
+
+    setRouteConversationId(summary.id.toUpperCase());
+
+    expect(messages.setActiveConversationId).toHaveBeenLastCalledWith(summary.id);
+    expect(fixture.componentInstance.messageDraft()).toBe('');
+  });
+
+  it('preserves a draft after send failure and clears it only after server success', async () => {
+    const facade = createFacadeFake();
+    facade.selectedConversation.set(summary);
+    const configured = await configure(facade, undefined, summary.id);
+    const fixture = TestBed.createComponent(ConversationWorkspacePage);
+    fixture.detectChanges();
+    fixture.componentInstance.messageDraft.set('Keep me');
+    configured.messages.sendText.mockRejectedValueOnce(new Error('transport fixture'));
+
+    await fixture.componentInstance.sendTextMessage('Keep me');
+    expect(fixture.componentInstance.messageDraft()).toBe('Keep me');
+
+    configured.messages.sendText.mockResolvedValueOnce(undefined);
+    await fixture.componentInstance.sendTextMessage('Keep me');
+    expect(fixture.componentInstance.messageDraft()).toBe('');
+  });
 });
 
 async function configure(
@@ -509,6 +576,7 @@ async function configure(
   logout: (() => Promise<void>) | undefined = vi.fn(async () => undefined),
   initialConversationId: string | null = null,
 ) {
+  const messages = createMessagesFacadeFake();
   const routeParams = new BehaviorSubject(
     convertToParamMap(initialConversationId ? { conversationId: initialConversationId } : {}),
   );
@@ -525,6 +593,7 @@ async function configure(
       provideRouter([]),
       { provide: ActivatedRoute, useValue: route },
       { provide: ConversationsFacade, useValue: facade },
+      { provide: ConversationMessagesFacade, useValue: messages },
       {
         provide: AuthFacade,
         useValue: {
@@ -537,6 +606,7 @@ async function configure(
   }).compileComponents();
   return {
     logout: logoutOperation,
+    messages,
     setRouteConversationId: (conversationId: string | null) =>
       routeParams.next(
         convertToParamMap(conversationId ? { conversationId } : {}),

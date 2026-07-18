@@ -11,6 +11,24 @@
   padding: clamp(var(--space-5), 5vw, var(--space-8));
 }
 
+.selection--active {
+  min-height: 0;
+  padding: var(--space-4) var(--space-5);
+}
+
+.selection__header,
+.selection__information-header {
+  align-items: center;
+  display: flex;
+  gap: var(--space-4);
+  justify-content: space-between;
+}
+
+.selection__header h2,
+.selection__information-header h2 {
+  margin-bottom: 0;
+}
+
 .selection__empty,
 .selection__pending {
   align-content: center;
@@ -48,6 +66,70 @@ button {
   font-weight: 700;
   min-height: 2.75rem;
   padding: var(--space-2) var(--space-4);
+}
+
+.selection__information-button,
+.selection__information-header button {
+  align-items: center;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-foreground);
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: var(--space-2);
+}
+
+.selection__information-icon {
+  align-items: center;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  display: inline-flex;
+  font-family: serif;
+  font-size: var(--font-size-sm);
+  height: 1.4rem;
+  justify-content: center;
+  width: 1.4rem;
+}
+
+.selection__information-backdrop {
+  background: rgb(23 32 51 / 42%);
+  border: 0;
+  border-radius: 0;
+  inset: 0;
+  min-height: 0;
+  padding: 0;
+  position: fixed;
+  z-index: 20;
+}
+
+.selection__information-panel {
+  background: var(--color-surface);
+  box-shadow: -1rem 0 3rem rgb(23 32 51 / 18%);
+  display: grid;
+  gap: var(--space-5);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  height: 100dvh;
+  max-width: 100%;
+  overflow-y: auto;
+  padding: var(--space-5);
+  position: fixed;
+  right: 0;
+  top: 0;
+  width: min(26rem, 100vw);
+  z-index: 21;
+}
+
+.selection__information-header {
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: var(--space-4);
+}
+
+.selection__information-header button {
+  font-size: 1.5rem;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0;
+  width: 2.75rem;
 }
 
 .selection__error {
@@ -104,13 +186,6 @@ li span {
   flex: 0 0 auto;
 }
 
-.selection__messaging-placeholder {
-  background: var(--color-background);
-  border-radius: var(--radius-md);
-  margin-top: var(--space-8);
-  padding: var(--space-5);
-}
-
 @media (max-width: 48rem) {
   .selection {
     min-height: 22rem;
@@ -119,5 +194,9 @@ li span {
   .selection__empty,
   .selection__pending {
     min-height: 16rem;
+  }
+
+  .selection__information-button > span:last-child {
+    display: none;
   }
 }

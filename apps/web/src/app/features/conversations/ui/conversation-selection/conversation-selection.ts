@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, signal } from '@angular/core';
 
 import { ConversationsFeatureError } from '../../data-access/conversations.facade';
 import {
@@ -27,6 +27,16 @@ export class ConversationSelection {
   @Input() error: ConversationsFeatureError | null = null;
   @Output() readonly retry = new EventEmitter<void>();
   @Output() readonly newChat = new EventEmitter<void>();
+
+  readonly informationOpen = signal(false);
+
+  toggleInformation(): void {
+    this.informationOpen.update((open) => !open);
+  }
+
+  closeInformation(): void {
+    this.informationOpen.set(false);
+  }
 
   title(): string {
     return this.conversation

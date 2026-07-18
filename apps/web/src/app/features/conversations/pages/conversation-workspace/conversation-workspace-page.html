@@ -23,15 +23,41 @@
       (selectedConversation)="selectConversation($event)"
     />
 
-    <app-conversation-selection
-      [selectedConversationId]="conversationState.selectedConversationId()"
-      [conversation]="conversationState.selectedConversation()"
-      [currentUserId]="currentUserId()"
-      [loading]="conversationState.conversationsLoading()"
-      [error]="conversationState.conversationsError()"
-      (newChat)="openDirectChatSearch()"
-      (retry)="conversationState.reloadConversations()"
-    />
+    <div class="workspace__conversation">
+      <app-conversation-selection
+        [selectedConversationId]="conversationState.selectedConversationId()"
+        [conversation]="conversationState.selectedConversation()"
+        [currentUserId]="currentUserId()"
+        [loading]="conversationState.conversationsLoading()"
+        [error]="conversationState.conversationsError()"
+        (newChat)="openDirectChatSearch()"
+        (retry)="conversationState.reloadConversations()"
+      />
+
+      @if (conversationState.selectedConversation()) {
+        <app-message-timeline
+          [activeConversationId]="messageState.activeConversationId()"
+          [messages]="messageState.messages()"
+          [currentUserId]="currentUserId()"
+          [loading]="messageState.loading()"
+          [loadingOlder]="messageState.loadingOlder()"
+          [hasMore]="messageState.hasMore()"
+          [error]="messageState.loadError()"
+          [connectionState]="messageState.connectionState()"
+          (retry)="messageState.retryInitialLoad()"
+          (loadOlder)="messageState.loadOlderMessages()"
+          (retryConnection)="messageState.retryConnection()"
+        />
+        <app-text-message-composer
+          [draft]="messageDraft()"
+          [sending]="messageState.sending()"
+          [error]="messageState.sendError()"
+          (draftChanged)="messageDraft.set($event)"
+          (submitted)="sendTextMessage($event)"
+          (errorDismissed)="messageState.clearSendError()"
+        />
+      }
+    </div>
   </div>
 
   @if (directChatSearchOpen()) {

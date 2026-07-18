@@ -1,0 +1,443 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Observable, of, Subject, throwError } from 'rxjs';
+
+import { ApiError } from '../../../core/http/api-error';
+import { AuthFacade } from '../../auth/data-access/auth.facade';
+import { UserResponse } from '../../auth/models/auth.models';
+import { ConversationSummary } from '../models/conversation.models';
+import { ConversationMessage, MessagePage } from '../models/message.models';
+import {
+  ChatRealtimeNotification,
+  ChatRealtimeService,
+  RealtimeConnectionState,
+} from '../realtime/chat-realtime.service';
+import {
+  CLIENT_MESSAGE_ID_FACTORY,
+  ConversationMessagesFacade,
+  mergeMessages,
+  MessageOperationCancelledError,
+} from './conversation-messages.facade';
+import { ConversationsFacade } from './conversations.facade';
+import { MessagesApi } from './messages-api.service';
+
+const userAId = '00000000-0000-0000-0000-000000000401';
+const userBId = '00000000-0000-0000-0000-000000000402';
+const directConversationId = '00000000-0000-0000-0000-000000000403';
+const groupConversationId = '00000000-0000-0000-0000-000000000404';
+const clientMessageId = '00000000-0000-0000-0000-000000000405';
+
+function user(id: string): UserResponse {
+  return {
+    id,
+    email: `${id}@example.test`,
+    username: `user-${id.slice(-3)}`,
+    status: 'Active',
+    createdAt: '2026-07-18T00:00:00Z',
+  };
+}
+
+function message(
+  id: string,
+  conversationId = directConversationId,
+  createdAt = '2026-07-18T10:00:00Z',
+  text = 'Hello',
+): ConversationMessage {
+  return {
+    id,
+    conversationId,
+    clientMessageId,
+    type: 'Text',
+    sender: { userId: userAId, username: 'user-a', email: 'a@example.test' },
+    text,
+    replyTo: null,
+    createdAt,
+    editedAt: null,
+    deletedAt: null,
+    isDeleted: false,
+    receiptSummary: { recipientCount: 1, deliveredCount: 0, readCount: 0 },
+    media: null,
+  };
+}
+
+function conversationSummary(id: string, unreadCount: number): ConversationSummary {
+  return {
+    id,
+    type: 'Group',
+    title: 'Runtime group',
+    createdAt: '2026-07-18T00:00:00Z',
+    lastMessageAt: '2026-07-18T10:00:00Z',
+    currentUserRole: 'Member',
+    activeMembers: [],
+    lastMessage: null,
+    unreadCount,
+  };
+}
+
+const emptyPage: MessagePage = { items: [], nextCursor: null, hasMore: false };
+
+describe('ConversationMessagesFacade', () => {
+  const currentUser = signal<UserResponse | null>(user(userAId));
+  const notifications = new Subject<ChatRealtimeNotification>();
+  const reconnected = new Subject<string>();
+  const connectionState = signal<RealtimeConnectionState>('connected');
+  const selectedConversation = signal<ConversationSummary | null>(null);
+  const messagesApi = {
+    loadMessages: vi.fn<(id: string, cursor?: string | null) => Observable<MessagePage>>(() =>
+      of(emptyPage),
+    ),
+    sendTextMessage: vi.fn<
+      (conversationId: string, generatedId: string, text: string) => Observable<ConversationMessage>
+    >(),
+    markMessageDelivered: vi.fn<(conversationId: string, messageId: string) => Observable<void>>(
+      () => of(undefined),
+    ),
+    markMessageRead: vi.fn<(conversationId: string, messageId: string) => Observable<void>>(
+      () => of(undefined),
+    ),
+  };
+  const conversations = {
+    selectedConversation: selectedConversation.asReadonly(),
+    reloadConversations: vi.fn(),
+  };
+  const realtime = {
+    connectionState: connectionState.asReadonly(),
+    notifications: notifications.asObservable(),
+    reconnected: reconnected.asObservable(),
+    setSession: vi.fn(async () => undefined),
+    retryConnection: vi.fn(async () => undefined),
+  };
+
+  let facade: ConversationMessagesFacade;
+
+  beforeEach(() => {
+    currentUser.set(user(userAId));
+    connectionState.set('connected');
+    messagesApi.loadMessages.mockReset();
+    messagesApi.loadMessages.mockReturnValue(of(emptyPage));
+    messagesApi.sendTextMessage.mockReset();
+    messagesApi.markMessageDelivered.mockReset();
+    messagesApi.markMessageDelivered.mockReturnValue(of(undefined));
+    messagesApi.markMessageRead.mockReset();
+    messagesApi.markMessageRead.mockReturnValue(of(undefined));
+    selectedConversation.set(null);
+    conversations.reloadConversations.mockReset();
+    realtime.setSession.mockClear();
+    realtime.retryConnection.mockClear();
+    TestBed.configureTestingModule({
+      providers: [
+        ConversationMessagesFacade,
+        { provide: AuthFacade, useValue: { currentUser: currentUser.asReadonly() } },
+        { provide: MessagesApi, useValue: messagesApi },
+        { provide: ConversationsFacade, useValue: conversations },
+        { provide: ChatRealtimeService, useValue: realtime },
+        { provide: CLIENT_MESSAGE_ID_FACTORY, useValue: () => clientMessageId },
+      ],
+    });
+    facade = TestBed.inject(ConversationMessagesFacade);
+    TestBed.flushEffects();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([directConversationId, groupConversationId])(
+    'uses the same initial REST loader for selected conversation %s',
+    (conversationId) => {
+      const loaded = message(
+        '00000000-0000-0000-0000-000000000410',
+        conversationId,
+      );
+      messagesApi.loadMessages.mockReturnValueOnce(
+        of({ items: [loaded], nextCursor: 'next', hasMore: true }),
+      );
+
+      facade.setActiveConversationId(conversationId.toUpperCase());
+
+      expect(messagesApi.loadMessages).toHaveBeenCalledWith(conversationId);
+      expect(facade.messages()).toEqual([loaded]);
+      expect(facade.hasMore()).toBe(true);
+      expect(facade.nextCursor()).toBe('next');
+    },
+  );
+
+  it('loads older pages once and merges by canonical message id in chronological order', () => {
+    const newest = message(
+      '00000000-0000-0000-0000-000000000413',
+      directConversationId,
+      '2026-07-18T12:00:00Z',
+    );
+    const oldest = message(
+      '00000000-0000-0000-0000-000000000411',
+      directConversationId,
+      '2026-07-18T10:00:00Z',
+    );
+    const middle = message(
+      '00000000-0000-0000-0000-000000000412',
+      directConversationId,
+      '2026-07-18T11:00:00Z',
+    );
+    messagesApi.loadMessages
+      .mockReturnValueOnce(of({ items: [newest], nextCursor: 'page-2', hasMore: true }))
+      .mockReturnValueOnce(
+        of({ items: [oldest, middle, { ...newest, text: 'updated' }], nextCursor: null, hasMore: false }),
+      );
+    facade.setActiveConversationId(directConversationId);
+
+    facade.loadOlderMessages();
+    facade.loadOlderMessages();
+
+    expect(messagesApi.loadMessages).toHaveBeenCalledTimes(2);
+    expect(messagesApi.loadMessages).toHaveBeenLastCalledWith(directConversationId, 'page-2');
+    expect(facade.messages().map((item) => item.id)).toEqual([oldest.id, middle.id, newest.id]);
+    expect(facade.messages()[2].text).toBe('updated');
+    expect(facade.hasMore()).toBe(false);
+  });
+
+  it('invalidates an old route load without letting its finalizer clear the new loading state', () => {
+    const first = new Subject<MessagePage>();
+    const second = new Subject<MessagePage>();
+    messagesApi.loadMessages.mockReturnValueOnce(first).mockReturnValueOnce(second);
+
+    facade.setActiveConversationId(directConversationId);
+    expect(facade.loading()).toBe(true);
+    facade.setActiveConversationId(groupConversationId);
+
+    expect(facade.activeConversationId()).toBe(groupConversationId);
+    expect(facade.loading()).toBe(true);
+    first.next({ items: [message('00000000-0000-0000-0000-000000000414')], nextCursor: null, hasMore: false });
+    expect(facade.messages()).toEqual([]);
+    second.next(emptyPage);
+    second.complete();
+    expect(facade.loading()).toBe(false);
+  });
+
+  it('shares a duplicate send, merges the server message once, and reloads the sidebar', async () => {
+    const send = new Subject<ConversationMessage>();
+    messagesApi.sendTextMessage.mockReturnValue(send);
+    facade.setActiveConversationId(directConversationId);
+
+    const first = facade.sendText('  Hello  ');
+    const duplicate = facade.sendText('Hello');
+
+    expect(first).toBe(duplicate);
+    expect(messagesApi.sendTextMessage).toHaveBeenCalledTimes(1);
+    expect(messagesApi.sendTextMessage).toHaveBeenCalledWith(
+      directConversationId,
+      clientMessageId,
+      'Hello',
+    );
+    const created = message('00000000-0000-0000-0000-000000000415');
+    send.next(created);
+    send.complete();
+
+    await expect(first).resolves.toEqual(created);
+    expect(facade.messages()).toEqual([created]);
+    expect(facade.sending()).toBe(false);
+    expect(conversations.reloadConversations).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a safe send error and permits a later retry', async () => {
+    const error = new ApiError('Send denied.', 403, 'authorization', 'Access denied');
+    messagesApi.sendTextMessage
+      .mockReturnValueOnce(throwError(() => error))
+      .mockReturnValueOnce(of(message('00000000-0000-0000-0000-000000000416')));
+    facade.setActiveConversationId(directConversationId);
+
+    await expect(facade.sendText('Hello')).rejects.toBe(error);
+    expect(facade.sendError()).toEqual({ message: 'Send denied.', category: 'authorization', status: 403 });
+    await expect(facade.sendText('Hello')).resolves.toMatchObject({ text: 'Hello' });
+    expect(messagesApi.sendTextMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it('blocks whitespace, conflicting duplicate submissions, and sending without a selection', async () => {
+    await expect(facade.sendText(' ')).rejects.toBeInstanceOf(RangeError);
+    facade.setActiveConversationId(directConversationId);
+    const pending = new Subject<ConversationMessage>();
+    messagesApi.sendTextMessage.mockReturnValue(pending);
+    const first = facade.sendText('first');
+    await expect(facade.sendText('second')).rejects.toBeInstanceOf(RangeError);
+    expect(messagesApi.sendTextMessage).toHaveBeenCalledTimes(1);
+    facade.setActiveConversationId(null);
+    await expect(first).rejects.toBeInstanceOf(MessageOperationCancelledError);
+    expect(facade.messages()).toEqual([]);
+  });
+
+  it('clears timeline and cancels operations on logout and user switch', () => {
+    const pending = new Subject<MessagePage>();
+    messagesApi.loadMessages.mockReturnValue(pending);
+    facade.setActiveConversationId(directConversationId);
+    expect(facade.loading()).toBe(true);
+
+    currentUser.set(null);
+    TestBed.flushEffects();
+    expect(facade.messages()).toEqual([]);
+    expect(facade.loading()).toBe(false);
+    expect(realtime.setSession).toHaveBeenLastCalledWith(null);
+
+    currentUser.set(user(userBId));
+    TestBed.flushEffects();
+    expect(realtime.setSession).toHaveBeenLastCalledWith(userBId);
+    expect(messagesApi.loadMessages).toHaveBeenCalledWith(directConversationId);
+  });
+
+  it('coalesces selected-conversation events into one REST resync and one list reload', async () => {
+    vi.useFakeTimers();
+    facade.setActiveConversationId(directConversationId);
+    messagesApi.loadMessages.mockClear();
+    const notification: ChatRealtimeNotification = {
+      sessionUserId: userAId,
+      eventName: 'message.created',
+      conversationId: directConversationId,
+      messageId: '00000000-0000-0000-0000-000000000417',
+      senderUserId: null,
+    };
+
+    notifications.next(notification);
+    notifications.next(notification);
+    notifications.next(notification);
+    await vi.advanceTimersByTimeAsync(80);
+
+    expect(messagesApi.loadMessages).toHaveBeenCalledTimes(1);
+    expect(messagesApi.loadMessages).toHaveBeenCalledWith(directConversationId);
+    expect(conversations.reloadConversations).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes only the list for another conversation event', async () => {
+    vi.useFakeTimers();
+    facade.setActiveConversationId(directConversationId);
+    messagesApi.loadMessages.mockClear();
+    notifications.next({
+      sessionUserId: userAId,
+      eventName: 'message.created',
+      conversationId: groupConversationId,
+      messageId: '00000000-0000-0000-0000-000000000418',
+      senderUserId: null,
+    });
+    await vi.advanceTimersByTimeAsync(80);
+    expect(messagesApi.loadMessages).not.toHaveBeenCalled();
+    expect(conversations.reloadConversations).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks one incoming selected-conversation event read without duplicate receipt requests', async () => {
+    const incomingMessageId = '00000000-0000-0000-0000-000000000419';
+    facade.setActiveConversationId(groupConversationId);
+    const notification: ChatRealtimeNotification = {
+      sessionUserId: userAId,
+      eventName: 'message.created',
+      conversationId: groupConversationId,
+      messageId: incomingMessageId,
+      senderUserId: userBId,
+    };
+
+    notifications.next(notification);
+    notifications.next(notification);
+    await Promise.resolve();
+
+    expect(messagesApi.markMessageRead).toHaveBeenCalledTimes(1);
+    expect(messagesApi.markMessageRead).toHaveBeenCalledWith(
+      groupConversationId,
+      incomingMessageId,
+    );
+    expect(messagesApi.markMessageDelivered).not.toHaveBeenCalled();
+  });
+
+  it('marks an incoming event for another conversation delivered but not read', async () => {
+    const incomingMessageId = '00000000-0000-0000-0000-000000000422';
+    facade.setActiveConversationId(directConversationId);
+
+    notifications.next({
+      sessionUserId: userAId,
+      eventName: 'message.created',
+      conversationId: groupConversationId,
+      messageId: incomingMessageId,
+      senderUserId: userBId,
+    });
+    await Promise.resolve();
+
+    expect(messagesApi.markMessageDelivered).toHaveBeenCalledOnce();
+    expect(messagesApi.markMessageDelivered).toHaveBeenCalledWith(
+      groupConversationId,
+      incomingMessageId,
+    );
+    expect(messagesApi.markMessageRead).not.toHaveBeenCalled();
+  });
+
+  it('marks the newest visible incoming messages read after a refresh with unread state', async () => {
+    const older = {
+      ...message('00000000-0000-0000-0000-000000000423', groupConversationId),
+      sender: { userId: userBId, username: 'user-b', email: 'b@example.test' },
+    };
+    const newest = {
+      ...message(
+        '00000000-0000-0000-0000-000000000424',
+        groupConversationId,
+        '2026-07-18T11:00:00Z',
+      ),
+      sender: { userId: userBId, username: 'user-b', email: 'b@example.test' },
+    };
+    messagesApi.loadMessages.mockReturnValueOnce(
+      of({ items: [older, newest], nextCursor: null, hasMore: false }),
+    );
+    selectedConversation.set(conversationSummary(groupConversationId, 1));
+
+    facade.setActiveConversationId(groupConversationId);
+    TestBed.flushEffects();
+    await Promise.resolve();
+
+    expect(messagesApi.markMessageRead).toHaveBeenCalledTimes(1);
+    expect(messagesApi.markMessageRead).toHaveBeenCalledWith(groupConversationId, newest.id);
+  });
+
+  it('resynchronizes list and selected timeline after reconnect but ignores old sessions', async () => {
+    vi.useFakeTimers();
+    facade.setActiveConversationId(groupConversationId);
+    messagesApi.loadMessages.mockClear();
+    reconnected.next(userBId);
+    await vi.advanceTimersByTimeAsync(80);
+    expect(messagesApi.loadMessages).not.toHaveBeenCalled();
+
+    reconnected.next(userAId);
+    await vi.advanceTimersByTimeAsync(80);
+    expect(messagesApi.loadMessages).toHaveBeenCalledWith(groupConversationId);
+    expect(conversations.reloadConversations).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries initial load and forwards manual connection retry', async () => {
+    messagesApi.loadMessages.mockReturnValueOnce(
+      throwError(() => new ApiError('Offline.', 0, 'network', 'Network error')),
+    );
+    facade.setActiveConversationId(directConversationId);
+    expect(facade.loadError()?.category).toBe('network');
+    facade.retryInitialLoad();
+    expect(messagesApi.loadMessages).toHaveBeenCalledTimes(2);
+    await facade.retryConnection();
+    expect(realtime.retryConnection).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('mergeMessages', () => {
+  it('does not mutate inputs and replaces a canonical duplicate with newer server data', () => {
+    const first = message(
+      '00000000-0000-0000-0000-000000000421',
+      directConversationId,
+      '2026-07-18T11:00:00Z',
+      'old',
+    );
+    const earlier = message(
+      '00000000-0000-0000-0000-000000000420',
+      directConversationId,
+      '2026-07-18T10:00:00Z',
+    );
+    const current = [first] as const;
+    const incoming = [earlier, { ...first, id: first.id.toUpperCase(), text: 'new' }] as const;
+
+    const merged = mergeMessages(current, incoming);
+
+    expect(merged.map((item) => item.id.toLowerCase())).toEqual([earlier.id, first.id]);
+    expect(merged[1].text).toBe('new');
+    expect(current[0].text).toBe('old');
+    expect(incoming).toHaveLength(2);
+  });
+});
