@@ -7,6 +7,8 @@ final class ApiConfig {
 
   final String baseUrl;
 
+  String get signalRHubUrl => '$baseUrl/hubs/chat';
+
   factory ApiConfig.fromEnvironment({
     String? definedBaseUrl,
     TargetPlatform? platform,
