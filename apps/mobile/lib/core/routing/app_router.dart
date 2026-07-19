@@ -5,6 +5,8 @@ import 'package:realtime_chat_mobile/features/auth/presentation/login_page.dart'
 import 'package:realtime_chat_mobile/features/auth/presentation/register_page.dart';
 import 'package:realtime_chat_mobile/features/auth/presentation/session_controller.dart';
 import 'package:realtime_chat_mobile/features/auth/presentation/startup_page.dart';
+import 'package:realtime_chat_mobile/features/conversations/presentation/chat_page.dart';
+import 'package:realtime_chat_mobile/shared/guid.dart';
 
 GoRouter createAppRouter(
   SessionController sessionController, {
@@ -23,7 +25,11 @@ GoRouter createAppRouter(
     if (status == SessionStatus.unauthenticated) {
       return isAuthPath ? null : '/login';
     }
-    return path == '/app' ? null : '/app';
+    final conversationId = state.pathParameters['conversationId'];
+    final isConversationPath =
+        path.startsWith('/app/conversations/') &&
+        normalizeGuid(conversationId ?? '') != null;
+    return path == '/app' || isConversationPath ? null : '/app';
   },
   routes: [
     GoRoute(path: '/startup', builder: (context, state) => const StartupPage()),
@@ -35,6 +41,12 @@ GoRouter createAppRouter(
     GoRoute(
       path: '/app',
       builder: (context, state) => const AuthenticatedShell(),
+    ),
+    GoRoute(
+      path: '/app/conversations/:conversationId',
+      builder: (context, state) => ChatPage(
+        conversationId: normalizeGuid(state.pathParameters['conversationId']!)!,
+      ),
     ),
   ],
   errorBuilder: (context, state) => const Scaffold(

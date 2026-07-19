@@ -13,6 +13,13 @@ void main() {
     final repository = FakeAuthRepository();
     await _pumpApp(tester, repository);
 
+    final passwordField = find.widgetWithText(TextFormField, 'Password');
+    expect(_isObscured(tester, passwordField), isTrue);
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    expect(_isObscured(tester, passwordField), isFalse);
+    expect(find.byTooltip('Hide password'), findsOneWidget);
+
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pump();
     expect(find.text('This field is required.'), findsNWidgets(2));
@@ -30,10 +37,7 @@ void main() {
 
     expect(repository.loginCalls, 1);
     expect(find.text('Signed in as test-user'), findsOneWidget);
-    expect(
-      find.text('Conversations and messaging arrive in Bundle 2.'),
-      findsOneWidget,
-    );
+    expect(find.text('Conversations'), findsOneWidget);
   });
 
   testWidgets('registration validates password and creates a session', (
@@ -45,6 +49,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Create your account'), findsOneWidget);
+    final passwordField = find.widgetWithText(TextFormField, 'Password');
+    final confirmPasswordField = find.widgetWithText(
+      TextFormField,
+      'Confirm password',
+    );
+    expect(_isObscured(tester, passwordField), isTrue);
+    expect(_isObscured(tester, confirmPasswordField), isTrue);
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.tap(find.byTooltip('Show confirm password'));
+    await tester.pump();
+    expect(_isObscured(tester, passwordField), isFalse);
+    expect(_isObscured(tester, confirmPasswordField), isFalse);
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Email'),
       'person@example.com',
@@ -57,6 +73,7 @@ void main() {
       find.widgetWithText(TextFormField, 'Password'),
       'weak',
     );
+    await tester.enterText(confirmPasswordField, 'weak');
     await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
     await tester.pump();
     expect(
@@ -69,6 +86,13 @@ void main() {
       find.widgetWithText(TextFormField, 'Password'),
       'Password1',
     );
+    await tester.enterText(confirmPasswordField, 'Different1');
+    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+    await tester.pump();
+    expect(find.text('Passwords do not match.'), findsOneWidget);
+    expect(repository.registerCalls, 0);
+
+    await tester.enterText(confirmPasswordField, 'Password1');
     await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
     await tester.pumpAndSettle();
 
@@ -90,3 +114,9 @@ Future<void> _pumpApp(
   await tester.pumpAndSettle();
   expect(find.text('Welcome back'), findsOneWidget);
 }
+
+bool _isObscured(WidgetTester tester, Finder field) => tester
+    .widget<EditableText>(
+      find.descendant(of: field, matching: find.byType(EditableText)),
+    )
+    .obscureText;

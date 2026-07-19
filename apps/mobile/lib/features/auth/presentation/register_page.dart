@@ -16,12 +16,16 @@ final class _RegisterPageState extends ConsumerState<RegisterPage> {
   final _emailController = TextEditingController();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
+  bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
 
   @override
   void dispose() {
     _emailController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
@@ -62,17 +66,62 @@ final class _RegisterPageState extends ConsumerState<RegisterPage> {
                 TextFormField(
                   controller: _passwordController,
                   enabled: !state.isSubmitting,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Password',
                     helperText:
                         '8+ characters with lower, upper, and a number.',
+                    suffixIcon: IconButton(
+                      tooltip: _obscurePassword
+                          ? 'Show password'
+                          : 'Hide password',
+                      onPressed: state.isSubmitting
+                          ? null
+                          : () => setState(
+                              () => _obscurePassword = !_obscurePassword,
+                            ),
+                      icon: Icon(
+                        _obscurePassword
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                    ),
                   ),
-                  obscureText: true,
+                  obscureText: _obscurePassword,
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.newPassword],
+                  validator: _validatePassword,
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _confirmPasswordController,
+                  enabled: !state.isSubmitting,
+                  decoration: InputDecoration(
+                    labelText: 'Confirm password',
+                    suffixIcon: IconButton(
+                      tooltip: _obscureConfirmPassword
+                          ? 'Show confirm password'
+                          : 'Hide confirm password',
+                      onPressed: state.isSubmitting
+                          ? null
+                          : () => setState(
+                              () => _obscureConfirmPassword =
+                                  !_obscureConfirmPassword,
+                            ),
+                      icon: Icon(
+                        _obscureConfirmPassword
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                    ),
+                  ),
+                  obscureText: _obscureConfirmPassword,
                   enableSuggestions: false,
                   autocorrect: false,
                   textInputAction: TextInputAction.done,
                   autofillHints: const [AutofillHints.newPassword],
-                  validator: _validatePassword,
+                  validator: _validateConfirmPassword,
                   onFieldSubmitted: (_) => _submit(),
                 ),
                 if (state.errorMessage case final message?) ...[
@@ -134,6 +183,12 @@ final class _RegisterPageState extends ConsumerState<RegisterPage> {
       return 'Use 8+ characters with lower, upper, and a number.';
     }
     return null;
+  }
+
+  String? _validateConfirmPassword(String? value) {
+    final required = _required(value);
+    if (required != null) return required;
+    return value == _passwordController.text ? null : 'Passwords do not match.';
   }
 
   Future<void> _submit() async {
