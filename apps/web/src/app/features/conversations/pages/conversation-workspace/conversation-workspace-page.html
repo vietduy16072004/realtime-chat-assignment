@@ -1,4 +1,8 @@
-<section class="workspace" aria-labelledby="workspace-title">
+<section
+  class="workspace"
+  [class.workspace--conversation-active]="conversationState.selectedConversationId() !== null"
+  aria-labelledby="workspace-title"
+>
   <header class="workspace__header">
     <div>
       <p class="workspace__eyebrow">Authenticated workspace</p>
@@ -23,15 +27,43 @@
       (selectedConversation)="selectConversation($event)"
     />
 
-    <div class="workspace__conversation">
+    <div
+      class="workspace__conversation"
+      [class.workspace__conversation--active]="conversationState.selectedConversation() !== null"
+    >
       <app-conversation-selection
         [selectedConversationId]="conversationState.selectedConversationId()"
         [conversation]="conversationState.selectedConversation()"
         [currentUserId]="currentUserId()"
         [loading]="conversationState.conversationsLoading()"
         [error]="conversationState.conversationsError()"
+        [connectionState]="messageState.connectionState()"
+        [memberSearchQuery]="conversationState.searchQuery()"
+        [memberSearchResults]="conversationState.eligibleGroupMemberSearchResults()"
+        [memberSearching]="conversationState.searching()"
+        [memberSearchError]="conversationState.searchError()"
+        [addingMemberUserId]="conversationState.addingGroupMemberUserId()"
+        [addMemberError]="conversationState.addGroupMemberError()"
+        [removingUserId]="conversationState.removingUserId()"
+        [transferTargetUserId]="conversationState.transferTargetUserId()"
+        [leaveGroupLoading]="conversationState.leaveGroupLoading()"
+        [groupManagementError]="conversationState.groupManagementError()"
+        [renameGroupLoading]="conversationState.renameGroupLoading()"
+        [presenceByUserId]="messageState.presenceByUserId()"
         (newChat)="openDirectChatSearch()"
+        (back)="returnToConversationList()"
         (retry)="conversationState.reloadConversations()"
+        (retryConnection)="messageState.retryConnection()"
+        (addMemberSearchOpened)="openAddMemberSearch()"
+        (addMemberSearchClosed)="closeAddMemberSearch()"
+        (memberSearchChanged)="conversationState.setSearchQuery($event)"
+        (retryMemberSearch)="retrySearch(conversationState.searchQuery())"
+        (addMember)="addGroupMember($event)"
+        (removeMember)="removeGroupMember($event)"
+        (transferOwnership)="transferGroupOwnership($event)"
+        (leaveGroup)="leaveGroup()"
+        (groupManagementCancelled)="conversationState.clearGroupManagementError()"
+        (renameGroup)="renameGroup($event)"
       />
 
       @if (conversationState.selectedConversation()) {
@@ -44,9 +76,25 @@
           [hasMore]="messageState.hasMore()"
           [error]="messageState.loadError()"
           [connectionState]="messageState.connectionState()"
+          [integrated]="true"
+          [editingMessage]="messageState.editingMessage()"
+          [editDraft]="messageState.editDraft()"
+          [editLoading]="messageState.editLoading()"
+          [editError]="messageState.editError()"
+          [deleteTarget]="messageState.deleteTarget()"
+          [deleteLoading]="messageState.deleteLoading()"
+          [deleteError]="messageState.deleteError()"
           (retry)="messageState.retryInitialLoad()"
           (loadOlder)="messageState.loadOlderMessages()"
           (retryConnection)="messageState.retryConnection()"
+          (replyRequested)="startReply($event)"
+          (editRequested)="messageState.beginEdit($event)"
+          (editDraftChanged)="messageState.setEditDraft($event)"
+          (editSubmitted)="saveMessageEdit()"
+          (editCancelled)="messageState.cancelEdit()"
+          (deleteRequested)="messageState.requestDelete($event)"
+          (deleteConfirmed)="confirmMessageDelete()"
+          (deleteCancelled)="messageState.cancelDelete()"
         />
         <app-text-message-composer
           [draft]="messageDraft()"
@@ -57,6 +105,8 @@
           [imageUploading]="messageState.imageUploading()"
           [imageSending]="messageState.imageSending()"
           [imageError]="messageState.imageError()"
+          [replyTarget]="messageState.replyTarget()"
+          [canRetryText]="messageState.textRetryAvailable()"
           (draftChanged)="messageDraft.set($event)"
           (submitted)="sendTextMessage($event)"
           (imageSelected)="selectImage($event)"
@@ -64,6 +114,8 @@
           (imageSubmitted)="sendImageMessage($event)"
           (errorDismissed)="messageState.clearSendError()"
           (imageErrorDismissed)="messageState.clearImageError()"
+          (replyCancelled)="messageState.clearReply()"
+          (retryRequested)="retryTextMessage()"
         />
       }
     </div>
@@ -71,6 +123,13 @@
 
   @if (directChatSearchOpen()) {
     <div class="workspace__search-layer">
+      <button
+        class="workspace__search-backdrop"
+        type="button"
+        aria-label="Close user search"
+        [disabled]="conversationState.creatingDirectForUserId() !== null"
+        (click)="closeDirectChatSearch()"
+      ></button>
       <app-direct-chat-search
         [query]="conversationState.searchQuery()"
         [results]="conversationState.searchResults()"
@@ -88,6 +147,13 @@
 
   @if (groupConversationComposerOpen()) {
     <div class="workspace__search-layer">
+      <button
+        class="workspace__search-backdrop"
+        type="button"
+        aria-label="Close group composer"
+        [disabled]="conversationState.creatingGroup()"
+        (click)="closeGroupConversationComposer()"
+      ></button>
       <app-group-conversation-composer
         [query]="conversationState.searchQuery()"
         [results]="conversationState.searchResults()"

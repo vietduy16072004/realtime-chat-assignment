@@ -16,6 +16,11 @@
   overflow: hidden;
 }
 
+.timeline--integrated {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  grid-template-rows: minmax(15rem, 1fr);
+}
+
 .timeline__header {
   align-items: center;
   border-bottom: 1px solid var(--color-border);
@@ -115,6 +120,27 @@
 
 .timeline__message--own article {
   border-color: var(--color-success-strong);
+}
+
+.timeline__message--system {
+  justify-content: center;
+  padding: var(--space-2) var(--space-4);
+  text-align: center;
+}
+
+.timeline__system-text {
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+.timeline__system-reply {
+  background: transparent;
+  border: 0;
+  color: var(--color-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  text-decoration: underline;
 }
 
 .timeline__message header {

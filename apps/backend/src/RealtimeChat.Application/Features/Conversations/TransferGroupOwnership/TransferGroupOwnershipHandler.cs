@@ -5,6 +5,7 @@ using RealtimeChat.Application.Features.Realtime;
 using RealtimeChat.Application.Common.Exceptions;
 using RealtimeChat.Domain.Chat;
 using RealtimeChat.Contracts.Realtime;
+using RealtimeChat.Application.Features.Conversations.GroupSystemMessages;
 
 namespace RealtimeChat.Application.Features.Conversations.TransferGroupOwnership;
 
@@ -13,7 +14,8 @@ public sealed class TransferGroupOwnershipHandler(
     IConversationRepository conversations,
     IUnitOfWork unitOfWork,
     IRealtimeEventPublisher? realtimePublisher = null,
-    IRealtimeAudienceRepository? realtimeAudience = null)
+    IRealtimeAudienceRepository? realtimeAudience = null,
+    GroupSystemMessageWriter? systemMessages = null)
 {
     public async Task HandleAsync(Guid conversationId, Guid newOwnerUserId, CancellationToken cancellationToken)
     {
@@ -31,6 +33,13 @@ public sealed class TransferGroupOwnershipHandler(
 
         owner.ChangeRole(ConversationMemberRole.Member);
         target.ChangeRole(ConversationMemberRole.Owner);
+        if (systemMessages is not null)
+            await systemMessages.WriteAsync(
+                conversationId,
+                ownerId,
+                GroupSystemMessageKind.OwnershipTransferred,
+                newOwnerUserId,
+                cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await RealtimePublish.BestEffortAsync(async () =>
         {

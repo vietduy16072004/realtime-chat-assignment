@@ -5,6 +5,7 @@ using RealtimeChat.Application.Features.Realtime;
 using RealtimeChat.Application.Common.Exceptions;
 using RealtimeChat.Domain.Chat;
 using RealtimeChat.Contracts.Realtime;
+using RealtimeChat.Application.Features.Conversations.GroupSystemMessages;
 
 namespace RealtimeChat.Application.Features.Conversations.RemoveGroupMember;
 
@@ -13,7 +14,8 @@ public sealed class RemoveGroupMemberHandler(
     IConversationRepository conversations,
     IUnitOfWork unitOfWork,
     IRealtimeEventPublisher? realtimePublisher = null,
-    IRealtimeAudienceRepository? realtimeAudience = null)
+    IRealtimeAudienceRepository? realtimeAudience = null,
+    GroupSystemMessageWriter? systemMessages = null)
 {
     public async Task HandleAsync(Guid conversationId, Guid userId, CancellationToken cancellationToken)
     {
@@ -28,6 +30,13 @@ public sealed class RemoveGroupMemberHandler(
             throw new ValidationException("The active owner cannot be removed.");
 
         membership.Leave(DateTimeOffset.UtcNow);
+        if (systemMessages is not null)
+            await systemMessages.WriteAsync(
+                conversationId,
+                ownerId,
+                GroupSystemMessageKind.MemberRemoved,
+                userId,
+                cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await RealtimePublish.BestEffortAsync(async () =>
         {

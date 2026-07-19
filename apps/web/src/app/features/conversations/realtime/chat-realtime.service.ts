@@ -19,7 +19,15 @@ export type ChatRealtimeEventName =
   | 'message.receipt-updated'
   | 'conversation.created'
   | 'conversation.updated'
-  | 'conversation.removed';
+  | 'conversation.removed'
+  | 'presence.changed';
+
+export type UserPresenceStatus = 'unknown' | 'online' | 'offline';
+
+export interface UserPresenceState {
+  readonly status: Exclude<UserPresenceStatus, 'unknown'>;
+  readonly occurredAt: string;
+}
 
 export interface ChatRealtimeNotification {
   readonly sessionUserId: string;
@@ -63,6 +71,7 @@ const realtimeEventNames: readonly ChatRealtimeEventName[] = [
   'conversation.created',
   'conversation.updated',
   'conversation.removed',
+  'presence.changed',
 ];
 
 @Injectable({ providedIn: 'root' })
@@ -74,6 +83,7 @@ export class ChatRealtimeService {
   private readonly notificationsSubject = new Subject<ChatRealtimeNotification>();
   private readonly reconnectedSubject = new Subject<string>();
   private readonly state = signal<RealtimeConnectionState>('disconnected');
+  private readonly presenceState = signal<Readonly<Record<string, UserPresenceState>>>({});
 
   private sessionUserId: string | null = null;
   private connection: ChatHubConnection | null = null;
@@ -82,6 +92,7 @@ export class ChatRealtimeService {
   private transition: Promise<void> = Promise.resolve();
 
   readonly connectionState = this.state.asReadonly();
+  readonly presenceByUserId = this.presenceState.asReadonly();
   readonly notifications = this.notificationsSubject.asObservable();
   readonly reconnected = this.reconnectedSubject.asObservable();
 
@@ -103,6 +114,7 @@ export class ChatRealtimeService {
       return this.transition;
     }
 
+    this.clearPresence();
     this.sessionUserId = normalizedUserId;
     const generation = ++this.generation;
     this.transition = this.replaceConnection(generation, normalizedUserId);
@@ -173,6 +185,14 @@ export class ChatRealtimeService {
           return;
         }
 
+        if (eventName === 'presence.changed') {
+          const presence = readPresence(payload);
+          if (presence) {
+            this.applyPresence(presence);
+          }
+          return;
+        }
+
         const notification = readNotification(userId, eventName, payload);
         if (notification) {
           this.notificationsSubject.next(notification);
@@ -184,6 +204,7 @@ export class ChatRealtimeService {
 
     connection.onreconnecting(() => {
       if (this.isCurrent(connection, userId, generation)) {
+        this.clearPresence();
         this.state.set('reconnecting');
       }
     });
@@ -195,6 +216,7 @@ export class ChatRealtimeService {
     });
     connection.onclose(() => {
       if (this.isCurrent(connection, userId, generation)) {
+        this.clearPresence();
         this.state.set('disconnected');
       }
     });
@@ -219,6 +241,24 @@ export class ChatRealtimeService {
       userId === this.sessionUserId &&
       generation === this.generation
     );
+  }
+
+  private applyPresence(change: { readonly userId: string; readonly isOnline: boolean; readonly occurredAt: string }): void {
+    const current = this.presenceState()[change.userId];
+    if (current && Date.parse(change.occurredAt) <= Date.parse(current.occurredAt)) {
+      return;
+    }
+    this.presenceState.update((states) => ({
+      ...states,
+      [change.userId]: {
+        status: change.isOnline ? 'online' : 'offline',
+        occurredAt: change.occurredAt,
+      },
+    }));
+  }
+
+  private clearPresence(): void {
+    this.presenceState.set({});
   }
 }
 
@@ -263,7 +303,7 @@ class SignalRChatHubConnection implements ChatHubConnection {
 
 function readNotification(
   sessionUserId: string,
-  eventName: ChatRealtimeEventName,
+  eventName: Exclude<ChatRealtimeEventName, 'presence.changed'>,
   payload: unknown,
 ): ChatRealtimeNotification | null {
   if (!isRecord(payload)) {
@@ -296,6 +336,26 @@ function readNotification(
   }
 
   return { sessionUserId, eventName, conversationId, messageId, senderUserId };
+}
+
+function readPresence(
+  payload: unknown,
+): { readonly userId: string; readonly isOnline: boolean; readonly occurredAt: string } | null {
+  if (!isRecord(payload)) {
+    return null;
+  }
+  const userId = readId(payload['userId']);
+  const isOnline = payload['isOnline'];
+  const occurredAt = payload['occurredAt'];
+  if (
+    !userId ||
+    typeof isOnline !== 'boolean' ||
+    typeof occurredAt !== 'string' ||
+    !Number.isFinite(Date.parse(occurredAt))
+  ) {
+    return null;
+  }
+  return { userId, isOnline, occurredAt };
 }
 
 function readId(value: unknown): string | null {

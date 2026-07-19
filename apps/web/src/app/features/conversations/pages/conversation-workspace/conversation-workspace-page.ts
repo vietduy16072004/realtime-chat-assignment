@@ -7,6 +7,7 @@ import {
   inject,
   OnInit,
   signal,
+  ViewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -22,6 +23,7 @@ import {
   ConversationsFacade,
 } from '../../data-access/conversations.facade';
 import { normalizeConversationId } from '../../models/conversation-id';
+import { ConversationMessage } from '../../models/message.models';
 import {
   conversationIdRouteParam,
   conversationRouteCommands,
@@ -53,6 +55,8 @@ type ConversationComposerMode = 'none' | 'direct' | 'group';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ConversationWorkspacePage implements OnInit {
+  @ViewChild(ConversationSelection)
+  private conversationSelection?: ConversationSelection;
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
@@ -85,6 +89,14 @@ export class ConversationWorkspacePage implements OnInit {
         this.messageState.clearSendError();
       });
     this.conversationState.loadConversations();
+
+    this.messageState.conversationRemoved
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.messageDraft.set('');
+        this.conversationSelection?.closeInformation(false);
+        void this.router.navigate(['/app']);
+      });
   }
 
   openDirectChatSearch(): void {
@@ -107,8 +119,90 @@ export class ConversationWorkspacePage implements OnInit {
     void this.navigateToConversation(conversationId);
   }
 
+  returnToConversationList(): void {
+    void this.router.navigate(['/app']);
+  }
+
   retrySearch(query: string): void {
     this.conversationState.setSearchQuery(query);
+  }
+
+  openAddMemberSearch(): void {
+    this.conversationState.clearSearch();
+    this.conversationState.clearAddGroupMemberError();
+  }
+
+  closeAddMemberSearch(): void {
+    this.conversationState.clearSearch();
+    this.conversationState.clearAddGroupMemberError();
+  }
+
+  async addGroupMember(userId: string): Promise<void> {
+    const conversationId = this.conversationState.selectedConversationId();
+    if (conversationId === null) {
+      return;
+    }
+
+    try {
+      await this.conversationState.addGroupMember(conversationId, userId);
+      this.conversationState.clearSearch();
+    } catch (error: unknown) {
+      if (error instanceof ConversationOperationCancelledError) {
+        return;
+      }
+      // Safe validation, authorization, and transport failures are exposed by the facade.
+    }
+  }
+
+  async removeGroupMember(userId: string): Promise<void> {
+    const conversationId = this.conversationState.selectedConversationId();
+    if (conversationId === null) return;
+
+    try {
+      await this.conversationState.removeGroupMember(conversationId, userId);
+      this.conversationSelection?.completeManagementOperation();
+    } catch (error: unknown) {
+      if (error instanceof ConversationOperationCancelledError) return;
+    }
+  }
+
+  async transferGroupOwnership(userId: string): Promise<void> {
+    const conversationId = this.conversationState.selectedConversationId();
+    if (conversationId === null) return;
+
+    try {
+      await this.conversationState.transferGroupOwnership(conversationId, userId);
+      this.conversationSelection?.completeManagementOperation();
+    } catch (error: unknown) {
+      if (error instanceof ConversationOperationCancelledError) return;
+    }
+  }
+
+  async leaveGroup(): Promise<void> {
+    const conversationId = this.conversationState.selectedConversationId();
+    if (conversationId === null) return;
+
+    try {
+      await this.conversationState.leaveGroup(conversationId);
+      this.conversationSelection?.completeManagementOperation();
+      this.conversationSelection?.closeInformation(false);
+      this.messageState.setActiveConversationId(null);
+      this.messageDraft.set('');
+      await this.router.navigate(['/app']);
+    } catch (error: unknown) {
+      if (error instanceof ConversationOperationCancelledError) return;
+    }
+  }
+
+  async renameGroup(title: string): Promise<void> {
+    const conversationId = this.conversationState.selectedConversationId();
+    if (!conversationId) return;
+    try {
+      await this.conversationState.renameGroup(conversationId, title);
+      this.conversationSelection?.completeRename();
+    } catch (error: unknown) {
+      if (error instanceof ConversationOperationCancelledError) return;
+    }
   }
 
   async startDirectChat(userId: string): Promise<void> {
@@ -157,6 +251,31 @@ export class ConversationWorkspacePage implements OnInit {
         return;
       }
       // Safe validation and transport errors are exposed by the messaging facade.
+    }
+  }
+
+  async retryTextMessage(): Promise<void> {
+    try {
+      await this.messageState.retryText();
+      this.messageDraft.set('');
+    } catch (error: unknown) {
+      if (error instanceof MessageOperationCancelledError) return;
+    }
+  }
+
+  startReply(message: ConversationMessage): void {
+    this.messageState.startReply(message);
+  }
+
+  async saveMessageEdit(): Promise<void> {
+    try { await this.messageState.saveEdit(); } catch (error: unknown) {
+      if (error instanceof MessageOperationCancelledError) return;
+    }
+  }
+
+  async confirmMessageDelete(): Promise<void> {
+    try { await this.messageState.confirmDelete(); } catch (error: unknown) {
+      if (error instanceof MessageOperationCancelledError) return;
     }
   }
 

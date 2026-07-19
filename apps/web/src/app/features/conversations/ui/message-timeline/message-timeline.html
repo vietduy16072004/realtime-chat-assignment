@@ -1,17 +1,24 @@
-<section class="timeline" aria-labelledby="message-timeline-title">
-  <header class="timeline__header">
-    <div>
-      <p class="timeline__eyebrow">Messages</p>
-      <h3 id="message-timeline-title">Conversation timeline</h3>
-    </div>
-    @if (connectionState === 'reconnecting') {
-      <span class="timeline__connection" role="status" aria-live="polite">Reconnectingâ€¦</span>
-    } @else if (connectionState === 'disconnected') {
-      <button class="timeline__connection-action" type="button" (click)="retryConnection.emit()">
-        Reconnect realtime
-      </button>
-    }
-  </header>
+<section
+  class="timeline"
+  [class.timeline--integrated]="integrated"
+  [attr.aria-label]="integrated ? 'Conversation messages' : null"
+  [attr.aria-labelledby]="integrated ? null : 'message-timeline-title'"
+>
+  @if (!integrated) {
+    <header class="timeline__header">
+      <div>
+        <p class="timeline__eyebrow">Messages</p>
+        <h3 id="message-timeline-title">Conversation timeline</h3>
+      </div>
+      @if (connectionState === 'reconnecting') {
+        <span class="timeline__connection" role="status" aria-live="polite">Reconnecting…</span>
+      } @else if (connectionState === 'disconnected') {
+        <button class="timeline__connection-action" type="button" (click)="retryConnection.emit()">
+          Reconnect realtime
+        </button>
+      }
+    </header>
+  }
 
   @if (activeConversationId === null) {
     <div class="timeline__state">
@@ -19,7 +26,7 @@
     </div>
   } @else if (loading && messages.length === 0) {
     <div class="timeline__state" role="status" aria-live="polite">
-      <p>Loading messagesâ€¦</p>
+      <p>Loading messages…</p>
     </div>
   } @else if (error && messages.length === 0) {
     <div class="timeline__state timeline__error" role="alert">
@@ -36,7 +43,7 @@
           [disabled]="loadingOlder"
           (click)="loadOlder.emit()"
         >
-          {{ loadingOlder ? 'Loading older messagesâ€¦' : 'Load older messages' }}
+          {{ loadingOlder ? 'Loading older messages…' : 'Load older messages' }}
         </button>
       }
 
@@ -47,15 +54,54 @@
       } @else {
         <ol class="timeline__messages" aria-live="polite">
           @for (message of messages; track message.id) {
-            <li class="timeline__message" [class.timeline__message--own]="isOwnMessage(message)">
-              <article>
+            <li
+              class="timeline__message"
+              [class.timeline__message--own]="message.type !== 'System' && isOwnMessage(message)"
+              [class.timeline__message--system]="message.type === 'System'"
+            >
+              @if (message.type === 'System') {
+                <div>
+                  <p class="timeline__system-text">
+                    {{ message.isDeleted ? 'Group update unavailable' : (message.text ?? 'Group updated') }}
+                  </p>
+                  <button class="timeline__system-reply" type="button" (click)="replyRequested.emit(message)">Reply</button>
+                </div>
+              } @else {
+                <article>
                 <header>
                   <strong>{{ senderLabel(message) }}</strong>
                   <time [attr.datetime]="message.createdAt">
                     {{ timestampLabel(message.createdAt) }}
                   </time>
                 </header>
-                @if (!message.isDeleted && message.type === 'Image' && message.media) {
+                @if (message.replyTo) {
+                  <button
+                    class="timeline__reply-preview"
+                    type="button"
+                    aria-label="Reply to referenced message"
+                    (click)="replyRequested.emit(message)"
+                  >{{ replyPreviewLabel(message) }}</button>
+                }
+                @if (isEditing(message)) {
+                  <form class="timeline__edit" (submit)="$event.preventDefault(); editSubmitted.emit()">
+                    <label [for]="'edit-message-' + message.id">Edit message</label>
+                    <textarea
+                      [id]="'edit-message-' + message.id"
+                      rows="2"
+                      maxlength="4000"
+                      [value]="editDraft"
+                      [disabled]="editLoading"
+                      (input)="onEditInput($event)"
+                    ></textarea>
+                    @if (editError) { <p class="timeline__action-error" role="alert">{{ editError.message }}</p> }
+                    <div class="timeline__edit-actions">
+                      <button type="button" [disabled]="editLoading" (click)="editCancelled.emit()">Cancel</button>
+                      <button type="submit" [disabled]="editLoading || !editDraft.trim()">
+                        {{ editLoading ? 'Saving…' : 'Save' }}
+                      </button>
+                    </div>
+                  </form>
+                } @else if (!message.isDeleted && message.type === 'Image' && message.media) {
                   <app-message-image [media]="message.media" />
                   @if (message.text) {
                     <p class="timeline__caption">{{ message.text }}</p>
@@ -65,7 +111,23 @@
                     {{ messageText(message) }}
                   </p>
                 }
-              </article>
+                <footer class="timeline__message-footer">
+                  @if (message.editedAt && !message.isDeleted) { <span>Edited</span> }
+                  @if (isOwnMessage(message) && message.type !== 'System') {
+                    <span>{{ receiptLabel(message) }}</span>
+                  }
+                </footer>
+                <div class="timeline__actions" aria-label="Message actions">
+                  <button type="button" (click)="replyRequested.emit(message)">Reply</button>
+                  @if (canEdit(message)) {
+                    <button type="button" (click)="editRequested.emit(message)">Edit</button>
+                  }
+                  @if (canDelete(message)) {
+                    <button type="button" (click)="deleteRequested.emit(message)">Delete</button>
+                  }
+                </div>
+                </article>
+              }
             </li>
           }
         </ol>
@@ -77,6 +139,22 @@
           <button type="button" (click)="retry.emit()">Retry sync</button>
         </div>
       }
+    </div>
+  }
+
+  @if (deleteTarget) {
+    <div class="timeline__delete-backdrop">
+      <section class="timeline__delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-message-title">
+        <h3 id="delete-message-title">Delete message?</h3>
+        <p>This message will be replaced by a deleted-message placeholder for everyone.</p>
+        @if (deleteError) { <p class="timeline__action-error" role="alert">{{ deleteError.message }}</p> }
+        <div>
+          <button type="button" [disabled]="deleteLoading" (click)="deleteCancelled.emit()">Cancel</button>
+          <button type="button" [disabled]="deleteLoading" (click)="deleteConfirmed.emit()">
+            {{ deleteLoading ? 'Deleting…' : 'Delete' }}
+          </button>
+        </div>
+      </section>
     </div>
   }
 </section>

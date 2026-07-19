@@ -1,4 +1,10 @@
 <form class="message-composer" (submit)="submit($event)">
+  @if (replyTarget) {
+    <div class="message-composer__reply" role="status">
+      <span><strong>Replying to</strong> {{ replyLabel() }}</span>
+      <button type="button" [disabled]="busy()" aria-label="Cancel reply" (click)="replyCancelled.emit()">&times;</button>
+    </div>
+  }
   <div class="message-composer__heading">
     <label for="text-message-draft">{{ selectedImage ? 'Caption (optional)' : 'Message' }}</label>
     <label class="message-composer__attachment" [class.message-composer__attachment--disabled]="busy()">
@@ -50,6 +56,9 @@
   @if (imageError || error; as activeError) {
     <div class="message-composer__error" role="alert">
       <span>{{ activeError.message }}</span>
+      @if (!imageError && canRetryText) {
+        <button type="button" [disabled]="busy()" (click)="retryRequested.emit()">Retry</button>
+      }
       <button type="button" (click)="dismissError()">Dismiss</button>
     </div>
   }

@@ -78,16 +78,49 @@ const targetSearchResult: UserSearchResult = {
   email: 'target@example.test',
 };
 
+const addedMember = {
+  userId: targetUserId,
+  username: targetSearchResult.username,
+  email: targetSearchResult.email,
+  role: 'Member' as const,
+  joinedAt: '2026-07-18T03:00:00Z',
+};
+
+const ownerMember = {
+  userId: userA.id,
+  username: userA.username,
+  email: userA.email,
+  role: 'Owner' as const,
+  joinedAt: '2026-07-18T01:00:00Z',
+};
+
+const managedMember = {
+  ...addedMember,
+  userId: targetUserId,
+};
+
 describe('ConversationsFacade', () => {
   let currentUserState: WritableSignal<UserResponse | null>;
   let listSource: Observable<readonly ConversationSummary[]>;
   let createSource: Observable<ConversationDetail>;
   let groupCreateSource: Observable<ConversationDetail>;
+  let addGroupMemberSource: Observable<ConversationDetail>;
+  let groupDetailSource: Observable<ConversationDetail>;
+  let removeMemberSource: Observable<void>;
+  let transferOwnershipSource: Observable<void>;
+  let leaveGroupSource: Observable<void>;
+  let renameGroupSource: Observable<ConversationDetail>;
   let searchFactory: (query: string) => Observable<readonly UserSearchResult[]>;
   let conversationsApi: {
     listConversations: ReturnType<typeof vi.fn>;
     createDirectConversation: ReturnType<typeof vi.fn>;
     createGroupConversation: ReturnType<typeof vi.fn>;
+    addGroupMember: ReturnType<typeof vi.fn>;
+    getConversation: ReturnType<typeof vi.fn>;
+    removeGroupMember: ReturnType<typeof vi.fn>;
+    transferGroupOwnership: ReturnType<typeof vi.fn>;
+    leaveGroup: ReturnType<typeof vi.fn>;
+    updateGroupTitle: ReturnType<typeof vi.fn>;
   };
   let userSearchApi: {
     searchUsers: ReturnType<typeof vi.fn>;
@@ -100,11 +133,23 @@ describe('ConversationsFacade', () => {
     listSource = of([summaryA]);
     createSource = of(detailA);
     groupCreateSource = of(groupDetail);
+    addGroupMemberSource = of({ ...groupDetail, activeMembers: [addedMember] });
+    groupDetailSource = of(groupDetail);
+    removeMemberSource = of(undefined);
+    transferOwnershipSource = of(undefined);
+    leaveGroupSource = of(undefined);
+    renameGroupSource = of(groupDetail);
     searchFactory = () => of([targetSearchResult]);
     conversationsApi = {
       listConversations: vi.fn(() => listSource),
       createDirectConversation: vi.fn(() => createSource),
       createGroupConversation: vi.fn(() => groupCreateSource),
+      addGroupMember: vi.fn(() => addGroupMemberSource),
+      getConversation: vi.fn(() => groupDetailSource),
+      removeGroupMember: vi.fn(() => removeMemberSource),
+      transferGroupOwnership: vi.fn(() => transferOwnershipSource),
+      leaveGroup: vi.fn(() => leaveGroupSource),
+      updateGroupTitle: vi.fn(() => renameGroupSource),
     };
     userSearchApi = {
       searchUsers: vi.fn((query: string) => searchFactory(query)),
@@ -138,6 +183,9 @@ describe('ConversationsFacade', () => {
     expect(facade.createDirectError()).toBeNull();
     expect(facade.creatingGroup()).toBe(false);
     expect(facade.createGroupError()).toBeNull();
+    expect(facade.addingGroupMemberUserId()).toBeNull();
+    expect(facade.addGroupMemberError()).toBeNull();
+    expect(facade.eligibleGroupMemberSearchResults()).toEqual([]);
   });
 
   it('loads conversations in server order and finalizes loading', () => {
@@ -1154,6 +1202,273 @@ describe('ConversationsFacade', () => {
     await expect(operationC).resolves.toEqual(groupDetail);
   });
 
+  it('offers only search results that are not active group members', async () => {
+    const existingSearchResult: UserSearchResult = {
+      id: firstGroupMemberId,
+      username: 'existing-member',
+      email: 'existing@example.test',
+    };
+    const groupSummary: ConversationSummary = {
+      ...summaryA,
+      type: 'Group',
+      title: 'Project team',
+      currentUserRole: 'Owner',
+      activeMembers: [
+        {
+          ...addedMember,
+          userId: firstGroupMemberId.toUpperCase(),
+          username: existingSearchResult.username,
+          email: existingSearchResult.email,
+        },
+      ],
+    };
+    listSource = of([groupSummary]);
+    searchFactory = () => of([existingSearchResult, targetSearchResult]);
+    facade.loadConversations();
+    facade.setSelectedConversationId(conversationId);
+
+    facade.setSearchQuery('member');
+    await advanceSearchDebounce();
+
+    expect(facade.searchResults()).toEqual([existingSearchResult, targetSearchResult]);
+    expect(facade.eligibleGroupMemberSearchResults()).toEqual([targetSearchResult]);
+  });
+
+  it('adds one normalized member, updates selected members from REST, and reloads summaries', async () => {
+    const initialSummary: ConversationSummary = {
+      ...summaryA,
+      type: 'Group',
+      title: 'Project team',
+      currentUserRole: 'Owner',
+    };
+    const updatedDetail: ConversationDetail = {
+      ...groupDetail,
+      activeMembers: [addedMember],
+    };
+    const updatedSummary: ConversationSummary = {
+      ...initialSummary,
+      activeMembers: [addedMember],
+    };
+    listSource = of([initialSummary]);
+    facade.loadConversations();
+    facade.setSelectedConversationId(conversationId);
+    listSource = of([updatedSummary]);
+    addGroupMemberSource = of(updatedDetail);
+
+    await expect(
+      facade.addGroupMember(conversationId, ` ${targetUserId.toUpperCase()} `),
+    ).resolves.toEqual(updatedDetail);
+
+    expect(conversationsApi.addGroupMember).toHaveBeenCalledOnce();
+    expect(conversationsApi.addGroupMember).toHaveBeenCalledWith(conversationId, targetUserId);
+    expect(conversationsApi.listConversations).toHaveBeenCalledTimes(2);
+    expect(facade.selectedConversation()?.activeMembers).toEqual([addedMember]);
+    expect(facade.addingGroupMemberUserId()).toBeNull();
+    expect(facade.addGroupMemberError()).toBeNull();
+  });
+
+  it('shares the same add-member operation and rejects a conflicting target', async () => {
+    const pending = new Subject<ConversationDetail>();
+    addGroupMemberSource = pending;
+
+    const first = facade.addGroupMember(conversationId, targetUserId);
+    const joined = facade.addGroupMember(conversationId, targetUserId.toUpperCase());
+
+    expect(joined).toBe(first);
+    expect(conversationsApi.addGroupMember).toHaveBeenCalledOnce();
+    expect(facade.addingGroupMemberUserId()).toBe(targetUserId);
+    await expect(
+      facade.addGroupMember(conversationId, secondTargetUserId),
+    ).rejects.toMatchObject({
+      name: 'RangeError',
+      message: 'Another group member is already being added.',
+    });
+
+    pending.next({ ...groupDetail, activeMembers: [addedMember] });
+    pending.complete();
+    await expect(Promise.all([first, joined])).resolves.toHaveLength(2);
+    expect(facade.addingGroupMemberUserId()).toBeNull();
+  });
+
+  it('exposes a safe add-member error and permits retry', async () => {
+    const forbidden = new ApiError(
+      'Only the owner can add members.',
+      403,
+      'authorization',
+      'Forbidden',
+    );
+    addGroupMemberSource = throwError(() => forbidden);
+
+    await expect(facade.addGroupMember(conversationId, targetUserId)).rejects.toBe(forbidden);
+    expect(facade.addGroupMemberError()).toEqual({
+      message: 'Only the owner can add members.',
+      category: 'authorization',
+      status: 403,
+    });
+    expect(facade.addingGroupMemberUserId()).toBeNull();
+
+    addGroupMemberSource = of({ ...groupDetail, activeMembers: [addedMember] });
+    await expect(facade.addGroupMember(conversationId, targetUserId)).resolves.toMatchObject({
+      activeMembers: [addedMember],
+    });
+    expect(conversationsApi.addGroupMember).toHaveBeenCalledTimes(2);
+    expect(facade.addGroupMemberError()).toBeNull();
+  });
+
+  it('cancels an in-flight add-member operation safely on logout', async () => {
+    let sourceFinalized = false;
+    addGroupMemberSource = new Observable<ConversationDetail>(() => () => {
+      sourceFinalized = true;
+    });
+    const result = facade.addGroupMember(conversationId, targetUserId).then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+    currentUserState.set(null);
+    TestBed.tick();
+
+    expect(await result).toBeInstanceOf(ConversationOperationCancelledError);
+    expect(sourceFinalized).toBe(true);
+    expect(facade.addingGroupMemberUserId()).toBeNull();
+    expect(facade.addGroupMemberError()).toBeNull();
+    expect(conversationsApi.listConversations).not.toHaveBeenCalled();
+  });
+
+  it('removes one active member and replaces member state with the REST detail', async () => {
+    const initial = groupSummaryWithRole('Owner', [ownerMember, managedMember]);
+    const updatedDetail = groupDetailWithRole('Owner', [ownerMember]);
+    listSource = of([initial]);
+    facade.loadConversations();
+    facade.setSelectedConversationId(conversationId);
+    groupDetailSource = of(updatedDetail);
+    listSource = of([{ ...initial, activeMembers: [ownerMember] }]);
+
+    await expect(facade.removeGroupMember(conversationId, targetUserId)).resolves.toEqual(updatedDetail);
+
+    expect(conversationsApi.removeGroupMember).toHaveBeenCalledOnce();
+    expect(conversationsApi.removeGroupMember).toHaveBeenCalledWith(conversationId, targetUserId);
+    expect(conversationsApi.getConversation).toHaveBeenCalledWith(conversationId);
+    expect(conversationsApi.listConversations).toHaveBeenCalledTimes(2);
+    expect(facade.selectedConversation()?.activeMembers).toEqual([ownerMember]);
+    expect(facade.removingUserId()).toBeNull();
+  });
+
+  it('renames an owner group, shares identical submits, and reloads REST summaries', async () => {
+    const initial = groupSummaryWithRole('Owner', [ownerMember, managedMember]);
+    const renamed = { ...groupDetailWithRole('Owner', [ownerMember, managedMember]), title: 'Renamed team' };
+    const pending = new Subject<ConversationDetail>();
+    listSource = of([initial]);
+    facade.loadConversations();
+    facade.setSelectedConversationId(conversationId);
+    renameGroupSource = pending;
+
+    const first = facade.renameGroup(conversationId, '  Renamed team  ');
+    const joined = facade.renameGroup(conversationId, 'Renamed team');
+    expect(joined).toBe(first);
+    expect(facade.renameGroupLoading()).toBe(true);
+    expect(conversationsApi.updateGroupTitle).toHaveBeenCalledExactlyOnceWith(conversationId, 'Renamed team');
+    listSource = of([{ ...initial, title: 'Renamed team' }]);
+    pending.next(renamed);
+    pending.complete();
+
+    await expect(Promise.all([first, joined])).resolves.toEqual([renamed, renamed]);
+    expect(facade.selectedConversation()?.title).toBe('Renamed team');
+    expect(facade.renameGroupLoading()).toBe(false);
+  });
+
+  it('shares an identical remove operation and rejects a conflicting mutation without another API call', async () => {
+    const pending = new Subject<void>();
+    listSource = of([groupSummaryWithRole('Owner', [ownerMember, managedMember])]);
+    facade.loadConversations();
+    facade.setSelectedConversationId(conversationId);
+    removeMemberSource = pending;
+
+    const first = facade.removeGroupMember(conversationId, targetUserId);
+    const joined = facade.removeGroupMember(conversationId, targetUserId.toUpperCase());
+
+    expect(joined).toBe(first);
+    expect(conversationsApi.removeGroupMember).toHaveBeenCalledOnce();
+    await expect(facade.transferGroupOwnership(conversationId, targetUserId)).rejects.toThrow(
+      'Another group management operation is in progress.',
+    );
+    expect(conversationsApi.transferGroupOwnership).not.toHaveBeenCalled();
+    pending.next();
+    pending.complete();
+    await expect(Promise.all([first, joined])).resolves.toHaveLength(2);
+  });
+
+  it.each([400, 403, 404, 409])('exposes a safe group-management error for HTTP %s', async (status) => {
+    const serverError = new ApiError('The group operation was rejected.', status, 'authorization', 'Rejected');
+    listSource = of([groupSummaryWithRole('Owner', [ownerMember, managedMember])]);
+    facade.loadConversations();
+    facade.setSelectedConversationId(conversationId);
+    removeMemberSource = throwError(() => serverError);
+
+    await expect(facade.removeGroupMember(conversationId, targetUserId)).rejects.toBe(serverError);
+
+    expect(facade.groupManagementError()).toEqual({
+      message: 'The group operation was rejected.',
+      category: 'authorization',
+      status,
+    });
+    expect(facade.removingUserId()).toBeNull();
+  });
+
+  it('transfers ownership using server roles and ordering without optimistic role mutation', async () => {
+    const initial = groupSummaryWithRole('Owner', [ownerMember, managedMember]);
+    const previousOwner = { ...ownerMember, role: 'Member' as const };
+    const newOwner = { ...managedMember, role: 'Owner' as const };
+    const serverDetail = groupDetailWithRole('Member', [newOwner, previousOwner]);
+    listSource = of([initial]);
+    facade.loadConversations();
+    facade.setSelectedConversationId(conversationId);
+    groupDetailSource = of(serverDetail);
+    listSource = of([{ ...initial, currentUserRole: 'Member', activeMembers: [newOwner, previousOwner] }]);
+
+    await expect(facade.transferGroupOwnership(conversationId, targetUserId)).resolves.toEqual(serverDetail);
+
+    expect(conversationsApi.transferGroupOwnership).toHaveBeenCalledOnce();
+    expect(conversationsApi.getConversation).toHaveBeenCalledOnce();
+    expect(facade.selectedConversation()?.currentUserRole).toBe('Member');
+    expect(facade.selectedConversation()?.activeMembers).toEqual([newOwner, previousOwner]);
+  });
+
+  it('lets a member leave only after server success, clears selection, and reloads the list', async () => {
+    listSource = of([groupSummaryWithRole('Member', [ownerMember, managedMember])]);
+    facade.loadConversations();
+    facade.setSelectedConversationId(conversationId);
+    listSource = of([]);
+
+    const first = facade.leaveGroup(conversationId);
+    const joined = facade.leaveGroup(conversationId);
+    expect(joined).toBe(first);
+    await expect(first).resolves.toBeUndefined();
+
+    expect(conversationsApi.leaveGroup).toHaveBeenCalledOnce();
+    expect(facade.selectedConversationId()).toBeNull();
+    expect(facade.conversations()).toEqual([]);
+  });
+
+  it('rejects owner leave locally and cancels stale management when selection changes', async () => {
+    const pending = new Subject<void>();
+    listSource = of([groupSummaryWithRole('Owner', [ownerMember, managedMember])]);
+    facade.loadConversations();
+    facade.setSelectedConversationId(conversationId);
+
+    await expect(facade.leaveGroup(conversationId)).rejects.toThrow(
+      'Transfer ownership before leaving the group.',
+    );
+    expect(conversationsApi.leaveGroup).not.toHaveBeenCalled();
+
+    removeMemberSource = pending;
+    const result = facade.removeGroupMember(conversationId, targetUserId);
+    facade.setSelectedConversationId(secondConversationId);
+    await expect(result).rejects.toBeInstanceOf(ConversationOperationCancelledError);
+    expect(facade.removingUserId()).toBeNull();
+    expect(conversationsApi.getConversation).not.toHaveBeenCalled();
+  });
+
   it('keeps conversation state when the authenticated user object changes with the same id', async () => {
     facade.loadConversations();
     facade.setSelectedConversationId(conversationId);
@@ -1190,4 +1505,28 @@ describe('ConversationsFacade', () => {
 
 async function advanceSearchDebounce(): Promise<void> {
   await vi.advanceTimersByTimeAsync(275);
+}
+
+function groupSummaryWithRole(
+  currentUserRole: 'Owner' | 'Member',
+  activeMembers: ConversationSummary['activeMembers'],
+): ConversationSummary {
+  return {
+    ...summaryA,
+    type: 'Group',
+    title: 'Project team',
+    currentUserRole,
+    activeMembers,
+  };
+}
+
+function groupDetailWithRole(
+  currentUserRole: 'Owner' | 'Member',
+  activeMembers: ConversationDetail['activeMembers'],
+): ConversationDetail {
+  return {
+    ...groupDetail,
+    currentUserRole,
+    activeMembers,
+  };
 }

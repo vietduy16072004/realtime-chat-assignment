@@ -8,42 +8,81 @@
     </div>
   } @else if (conversation === null) {
     <div class="selection__pending">
-      @if (loading) {
-        <div role="status" aria-live="polite">
-          <h2>Opening conversation…</h2>
-          <p>The conversation summary is loading.</p>
-        </div>
-      } @else if (error) {
-        <h2>Conversation selected</h2>
-        <p class="selection__error" role="alert">
-          {{ error.message }}
-        </p>
-        <button type="button" (click)="retry.emit()">Retry conversations</button>
-      } @else {
-        <div role="status" aria-live="polite">
-          <h2>Conversation unavailable</h2>
-          <p>This conversation is no longer available in the current list.</p>
-        </div>
-        <button type="button" (click)="retry.emit()">Retry conversations</button>
-      }
+      <button
+        class="selection__back-button"
+        type="button"
+        aria-label="Back to conversations"
+        (click)="back.emit()"
+      >
+        <span aria-hidden="true">&larr;</span>
+      </button>
+      <div class="selection__pending-content">
+        @if (loading) {
+          <div role="status" aria-live="polite">
+            <h2>Opening conversation…</h2>
+            <p>The conversation summary is loading.</p>
+          </div>
+        } @else if (error) {
+          <h2>Conversation selected</h2>
+          <p class="selection__error" role="alert">
+            {{ error.message }}
+          </p>
+          <button type="button" (click)="retry.emit()">Retry conversations</button>
+        } @else {
+          <div role="status" aria-live="polite">
+            <h2>Conversation unavailable</h2>
+            <p>This conversation is no longer available in the current list.</p>
+          </div>
+          <button type="button" (click)="retry.emit()">Retry conversations</button>
+        }
+      </div>
     </div>
   } @else {
     <header class="selection__header">
-      <div>
-        <p class="selection__eyebrow">{{ conversation.type }} conversation</p>
-        <h2>{{ title() }}</h2>
+      <div class="selection__identity">
+        <button
+          class="selection__back-button"
+          type="button"
+          aria-label="Back to conversations"
+          (click)="back.emit()"
+        >
+          <span aria-hidden="true">&larr;</span>
+        </button>
+        <div>
+          <p class="selection__eyebrow">{{ conversation.type }} conversation</p>
+          <h2>{{ title() }}</h2>
+          @if (directPresenceLabel(); as presence) {
+            <span class="selection__presence" [class.selection__presence--online]="presence === 'Online'">{{ presence }}</span>
+          }
+        </div>
       </div>
-      <button
-        class="selection__information-button"
-        type="button"
-        aria-label="Conversation information"
-        aria-controls="conversation-information-panel"
-        [attr.aria-expanded]="informationOpen()"
-        (click)="toggleInformation()"
-      >
-        <span class="selection__information-icon" aria-hidden="true">i</span>
-        <span>Information</span>
-      </button>
+      <div class="selection__header-actions">
+        @if (connectionState === 'reconnecting') {
+          <span class="selection__connection" role="status" aria-live="polite">
+            Reconnecting…
+          </span>
+        } @else if (connectionState === 'disconnected') {
+          <button
+            class="selection__connection-action"
+            type="button"
+            (click)="retryConnection.emit()"
+          >
+            Reconnect realtime
+          </button>
+        }
+        <button
+          #informationButton
+          class="selection__information-button"
+          type="button"
+          aria-label="Conversation information"
+          aria-controls="conversation-information-panel"
+          [attr.aria-expanded]="informationOpen()"
+          (click)="toggleInformation()"
+        >
+          <span class="selection__information-icon" aria-hidden="true">i</span>
+          <span>Information</span>
+        </button>
+      </div>
     </header>
 
     @if (informationOpen()) {
@@ -65,38 +104,137 @@
             <p class="selection__eyebrow">Conversation information</p>
             <h2 id="conversation-information-title">{{ title() }}</h2>
           </div>
-          <button type="button" aria-label="Close conversation information" (click)="closeInformation()">
+          <button
+            #informationClose
+            type="button"
+            aria-label="Close conversation information"
+            (click)="closeInformation()"
+          >
             <span aria-hidden="true">&times;</span>
           </button>
         </header>
 
-        @if (conversation.type === 'Group') {
-          <div class="selection__group-metadata" aria-label="Group conversation details">
-            <span>{{ memberCountLabel() }}</span>
-            @if (currentUserRoleLabel(); as currentUserRole) {
-              <span>Your role: {{ currentUserRole }}</span>
-            } @else {
-              <span>Your role is unavailable</span>
-            }
-          </div>
-        }
+        <div class="selection__information-content">
+          @if (conversation.type === 'Group') {
+            <div class="selection__group-metadata" aria-label="Group conversation details">
+              <span>{{ memberCountLabel() }}</span>
+              @if (currentUserRoleLabel(); as currentUserRole) {
+                <span>Your role: {{ currentUserRole }}</span>
+              } @else {
+                <span>Your role is unavailable</span>
+              }
+            </div>
 
-        <section aria-labelledby="conversation-members-title">
-          <h3 id="conversation-members-title">Active members</h3>
-          <ul>
-            @for (member of displayedMembers(); track member.userId) {
-              <li>
-                <span class="selection__member-identity">
-                  <strong>{{ member.username }}</strong>
-                  <span>{{ member.email }}</span>
-                </span>
-                @if (conversation.type === 'Group') {
-                  <span class="selection__member-role">{{ memberRoleLabel(member) }}</span>
+            @if (canAddMembers()) {
+              <div class="selection__member-actions">
+                @if (!renamingOpen()) {
+                  <button type="button" (click)="openRename()">Rename group</button>
+                } @else {
+                  <form class="selection__rename" (submit)="submitRename($event)">
+                    <label for="group-title-rename">Group name</label>
+                    <input
+                      #renameInput
+                      id="group-title-rename"
+                      maxlength="200"
+                      [value]="renameDraft()"
+                      [disabled]="renameGroupLoading"
+                      (input)="onRenameInput($event)"
+                    />
+                    @if (groupManagementError) {
+                      <p class="selection__error" role="alert">{{ groupManagementError.message }}</p>
+                    }
+                    <div>
+                      <button type="button" [disabled]="renameGroupLoading" (click)="closeRename()">Cancel</button>
+                      <button type="submit" [disabled]="renameGroupLoading || !renameDraft().trim()">
+                        {{ renameGroupLoading ? 'Saving…' : 'Save name' }}
+                      </button>
+                    </div>
+                  </form>
                 }
-              </li>
+                @if (!addingMemberOpen()) {
+                  <button type="button" (click)="openAddMemberSearch()">Add member</button>
+                } @else {
+                  <app-group-member-adder
+                    [query]="memberSearchQuery"
+                    [results]="memberSearchResults"
+                    [searching]="memberSearching"
+                    [searchError]="memberSearchError"
+                    [addingUserId]="addingMemberUserId"
+                    [addError]="addMemberError"
+                    (queryChanged)="memberSearchChanged.emit($event)"
+                    (retrySearch)="retryMemberSearch.emit()"
+                    (addMember)="addMember.emit($event)"
+                    (closed)="closeAddMemberSearch()"
+                  />
+                }
+              </div>
             }
-          </ul>
-        </section>
+          }
+
+          <section aria-labelledby="conversation-members-title">
+            <h3 id="conversation-members-title">Active members</h3>
+            <ul>
+              @for (member of displayedMembers(); track member.userId) {
+                <li>
+                  <span class="selection__member-identity">
+                    <strong>{{ member.username }}</strong>
+                    <span>{{ member.email }}</span>
+                    <span class="selection__presence" [class.selection__presence--online]="presenceLabel(member) === 'Online'">
+                      {{ presenceLabel(member) }}
+                    </span>
+                  </span>
+                  @if (conversation.type === 'Group') {
+                    <span class="selection__member-controls selection__header-actions">
+                      <span class="selection__member-role">{{ memberRoleLabel(member) }}</span>
+                      @if (canManageMember(member)) {
+                        <button
+                          type="button"
+                          [attr.aria-label]="'Remove ' + member.username"
+                          [disabled]="removingUserId !== null || transferTargetUserId !== null"
+                          (click)="openConfirmation('remove', member, $event)"
+                        >Remove</button>
+                        <button
+                          type="button"
+                          [attr.aria-label]="'Transfer ownership to ' + member.username"
+                          [disabled]="removingUserId !== null || transferTargetUserId !== null"
+                          (click)="openConfirmation('transfer', member, $event)"
+                        >Transfer</button>
+                      }
+                    </span>
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+
+          @if (conversation.type === 'Group') {
+            <section class="selection__leave" aria-labelledby="leave-group-title">
+              <h3 id="leave-group-title">Leave group</h3>
+              @if (currentUserRoleLabel() === 'Owner') {
+                <p>Transfer ownership before leaving this group.</p>
+                <button type="button" disabled>Leave group</button>
+              } @else if (currentUserRoleLabel() === 'Member') {
+                <button
+                  type="button"
+                  [disabled]="leaveGroupLoading"
+                  (click)="openConfirmation('leave', null, $event)"
+                >Leave group</button>
+              }
+            </section>
+          }
+        </div>
+
+        @if (confirmation(); as pendingConfirmation) {
+          <app-group-management-confirmation
+            [operation]="pendingConfirmation.type"
+            [target]="pendingConfirmation.target"
+            [groupTitle]="title()"
+            [loading]="managementLoading()"
+            [error]="groupManagementError"
+            (cancelled)="closeConfirmation()"
+            (confirmed)="confirmManagementOperation()"
+          />
+        }
       </aside>
     }
   }

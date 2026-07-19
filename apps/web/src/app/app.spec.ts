@@ -3,7 +3,7 @@ import { MockPlatformLocation } from '@angular/common/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NavigationEnd, provideRouter, Router } from '@angular/router';
-import { filter, firstValueFrom, take } from 'rxjs';
+import { EMPTY, filter, firstValueFrom, take } from 'rxjs';
 import { vi } from 'vitest';
 
 import { App } from './app';
@@ -33,16 +33,34 @@ describe('App', () => {
       selectedConversation: signal(null),
       searchQuery: signal(''),
       searchResults: signal([]),
+      eligibleGroupMemberSearchResults: signal([]),
       searching: signal(false),
       searchError: signal(null),
       creatingDirectForUserId: signal(null),
       createDirectError: signal(null),
+      creatingGroup: signal(false),
+      createGroupError: signal(null),
+      addingGroupMemberUserId: signal(null),
+      addGroupMemberError: signal(null),
+      removingUserId: signal(null),
+      transferTargetUserId: signal(null),
+      leaveGroupLoading: signal(false),
+      groupManagementError: signal(null),
+      renameGroupLoading: signal(false),
       loadConversations: vi.fn(),
       reloadConversations: vi.fn(),
       clearSearch: vi.fn(),
       setSearchQuery: vi.fn(),
       setSelectedConversationId: vi.fn(),
       createDirectConversation: vi.fn(),
+      createGroupConversation: vi.fn(),
+      addGroupMember: vi.fn(),
+      clearAddGroupMemberError: vi.fn(),
+      removeGroupMember: vi.fn(),
+      transferGroupOwnership: vi.fn(),
+      leaveGroup: vi.fn(),
+      clearGroupManagementError: vi.fn(),
+      renameGroup: vi.fn(),
     };
     messagesFacade = {
       activeConversationId: signal(null),
@@ -54,6 +72,8 @@ describe('App', () => {
       sendError: signal(null),
       hasMore: signal(false),
       connectionState: signal('connected'),
+      presenceByUserId: signal({}),
+      conversationRemoved: EMPTY,
       setActiveConversationId: vi.fn(),
       retryInitialLoad: vi.fn(),
       loadOlderMessages: vi.fn(),

@@ -5,6 +5,7 @@ using RealtimeChat.Application.Features.Realtime;
 using RealtimeChat.Application.Common.Exceptions;
 using RealtimeChat.Domain.Chat;
 using RealtimeChat.Contracts.Realtime;
+using RealtimeChat.Application.Features.Conversations.GroupSystemMessages;
 
 namespace RealtimeChat.Application.Features.Conversations.LeaveGroup;
 
@@ -13,7 +14,8 @@ public sealed class LeaveGroupHandler(
     IConversationRepository conversations,
     IUnitOfWork unitOfWork,
     IRealtimeEventPublisher? realtimePublisher = null,
-    IRealtimeAudienceRepository? realtimeAudience = null)
+    IRealtimeAudienceRepository? realtimeAudience = null,
+    GroupSystemMessageWriter? systemMessages = null)
 {
     public async Task HandleAsync(Guid conversationId, CancellationToken cancellationToken)
     {
@@ -26,6 +28,13 @@ public sealed class LeaveGroupHandler(
             throw new ForbiddenException("The owner must transfer ownership before leaving.");
 
         membership.Leave(DateTimeOffset.UtcNow);
+        if (systemMessages is not null)
+            await systemMessages.WriteAsync(
+                conversationId,
+                userId,
+                GroupSystemMessageKind.MemberLeft,
+                null,
+                cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await RealtimePublish.BestEffortAsync(async () =>
         {

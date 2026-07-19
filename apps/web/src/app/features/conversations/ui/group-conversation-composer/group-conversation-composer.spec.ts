@@ -33,6 +33,23 @@ describe('GroupConversationComposer', () => {
     search.value = 'al';
     search.dispatchEvent(new Event('input'));
     expect(queries).toEqual(['al']);
+    expect(element.querySelector('[role="dialog"]')?.getAttribute('aria-modal')).toBe('true');
+  });
+
+  it('closes with Escape when idle and ignores Escape while creation is pending', async () => {
+    await TestBed.configureTestingModule({ imports: [GroupConversationComposer] }).compileComponents();
+    const fixture = TestBed.createComponent(GroupConversationComposer);
+    let closes = 0;
+    fixture.componentInstance.closed.subscribe(() => (closes += 1));
+    fixture.detectChanges();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(closes).toBe(1);
+
+    fixture.componentRef.setInput('creating', true);
+    fixture.detectChanges();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(closes).toBe(1);
   });
 
   it('selects and removes multiple members without duplicates', async () => {

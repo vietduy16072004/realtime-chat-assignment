@@ -72,7 +72,6 @@ h1 {
 
 .workspace__search-layer {
   align-items: flex-start;
-  background: rgb(23 32 51 / 42%);
   display: grid;
   inset: 0;
   justify-items: center;
@@ -80,6 +79,28 @@ h1 {
   padding: clamp(var(--space-4), 8vh, var(--space-12));
   position: fixed;
   z-index: 10;
+}
+
+.workspace__conversation--active {
+  gap: 0;
+}
+
+.workspace__conversation--active app-text-message-composer {
+  margin-top: var(--space-3);
+}
+
+.workspace__search-backdrop {
+  background: rgb(23 32 51 / 42%);
+  border: 0;
+  inset: 0;
+  padding: 0;
+  position: absolute;
+}
+
+.workspace__search-layer > app-direct-chat-search,
+.workspace__search-layer > app-group-conversation-composer {
+  position: relative;
+  z-index: 1;
 }
 
 @media (max-width: 48rem) {
@@ -90,6 +111,12 @@ h1 {
 
   .workspace__grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace:not(.workspace--conversation-active) .workspace__conversation,
+  .workspace--conversation-active app-conversation-list,
+  .workspace--conversation-active > .workspace__header {
+    display: none;
   }
 
   .workspace__conversation {

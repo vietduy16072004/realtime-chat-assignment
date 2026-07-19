@@ -22,7 +22,7 @@ dotnet test RealtimeChat.sln --no-build
 
 dotnet ef database update --project apps/backend/src/RealtimeChat.Infrastructure/RealtimeChat.Infrastructure.csproj --startup-project apps/backend/src/RealtimeChat.Api/RealtimeChat.Api.csproj --context RealtimeChatDbContext
 
-dotnet run --project apps/backend/src/RealtimeChat.Api/RealtimeChat.Api.csproj -- --urls http://localhost:5160
+dotnet run --project apps/backend/src/RealtimeChat.Api/RealtimeChat.Api.csproj -- --urls http://localhost:5157
 ```
 
 Local MinIO is documented in [infra/media/README.md](infra/media/README.md):
@@ -35,7 +35,41 @@ docker compose up -d
 When the API, PostgreSQL, MinIO, migrations and process environment are ready:
 
 ```powershell
-./scripts/test-backend-smoke.ps1 -BaseUrl http://localhost:5160
+./scripts/test-backend-smoke.ps1 -BaseUrl http://localhost:5157
 ```
+
+The local MinIO S3 endpoint is `http://localhost:9000`; its administration console is
+`http://localhost:9001`. Credentials remain in local environment configuration and must not be
+committed.
+
+## Local Angular web
+
+The Angular client supports authentication, direct and group conversations, canonical conversation
+URLs, text and image messaging, SignalR delivery, read/unread receipts, and responsive desktop/mobile
+layouts. Start it separately from the API:
+
+```powershell
+cd D:\MyP\RealtimeChat\apps\web
+npm ci
+npm start
+```
+
+- Web: <http://localhost:4200>
+- API: <http://localhost:5157>
+- SignalR hub: <http://localhost:5157/hubs/chat>
+
+Run its verification with `npm test -- --watch=false` and `npm run build`. For a realtime smoke
+test, sign in with two browser profiles, open the same conversation, and verify that text/image
+messages and unread state update without refreshing either browser. Image bytes travel only through
+the authenticated backend API; the browser never receives MinIO credentials or direct object URLs.
+
+The Phase 3 web workspace also supports full owner group management (rename, add/remove members,
+ownership transfer, and leave), text/image replies, sender-only text editing, sender-only soft
+deletion of text/images, and server-backed delivery/read summaries. Presence is change-event based:
+peers begin as **Unknown**, observed transitions show Online/Offline, and reconnect resets known
+states to Unknown until another server transition arrives. The current backend presence registry is
+single-instance and in-memory. Uploaded images that are cancelled before attachment are cleaned up
+best-effort through the authenticated API; ambiguous sends retain their operation identity for a
+safe retry. Verify these lifecycles with two browser profiles before release.
 
 Local n8n setup remains in [infra/n8n/README.md](infra/n8n/README.md). No local `.env`, token, password, connection string or storage credential is committed.

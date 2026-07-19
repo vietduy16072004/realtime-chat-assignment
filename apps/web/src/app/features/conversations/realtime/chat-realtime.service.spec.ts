@@ -109,7 +109,7 @@ describe('ChatRealtimeService', () => {
   it('stops and removes event handlers on logout and before a user switch', async () => {
     await service.setSession(userA);
     const first = connections[0];
-    expect(first.handlers.size).toBe(7);
+    expect(first.handlers.size).toBe(8);
 
     await service.setSession(userB);
     expect(first.stopCount).toBe(1);
@@ -174,6 +174,24 @@ describe('ChatRealtimeService', () => {
     expect(reconnected).toEqual([userA]);
     connection.closeHandler?.();
     expect(service.connectionState()).toBe('disconnected');
+  });
+
+  it('tracks only valid newest presence transitions and clears them on reconnect', async () => {
+    await service.setSession(userA);
+    const connection = connections[0];
+    connection.emit('presence.changed', {
+      userId: userB.toUpperCase(), isOnline: true, occurredAt: '2026-07-18T10:00:00Z',
+    });
+    connection.emit('presence.changed', {
+      userId: userB, isOnline: false, occurredAt: '2026-07-18T09:59:59Z',
+    });
+    connection.emit('presence.changed', { userId: 'invalid', isOnline: false, occurredAt: 'invalid' });
+
+    expect(service.presenceByUserId()[userB]).toEqual({
+      status: 'online', occurredAt: '2026-07-18T10:00:00Z',
+    });
+    connection.reconnectingHandler?.();
+    expect(service.presenceByUserId()).toEqual({});
   });
 
   it('ignores events from an old session after switching users', async () => {

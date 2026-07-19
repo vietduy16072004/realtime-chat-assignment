@@ -1,0 +1,46 @@
+<button
+  class="confirmation__backdrop"
+  type="button"
+  aria-label="Cancel group operation"
+  [disabled]="loading"
+  (click)="cancelled.emit()"
+></button>
+<section
+  class="confirmation"
+  role="alertdialog"
+  aria-modal="true"
+  aria-labelledby="group-confirmation-title"
+  aria-describedby="group-confirmation-description"
+>
+  <h2 id="group-confirmation-title">{{ heading() }}</h2>
+
+  <div id="group-confirmation-description">
+    @if (operation === 'remove' && target) {
+      <p><strong>{{ target.username }}</strong> ({{ target.email }}) will lose access to this group.</p>
+    } @else if (operation === 'transfer' && target) {
+      <p><strong>{{ target.username }}</strong> ({{ target.email }}) will become the Owner.</p>
+      <p>You will become a regular Member and lose Owner-only controls.</p>
+    } @else {
+      <p>You are leaving <strong>{{ groupTitle }}</strong>.</p>
+      <p>The group will disappear from your conversation list and you will lose access.</p>
+    }
+  </div>
+
+  @if (error) {
+    <p class="confirmation__error" role="alert">{{ error.message }}</p>
+  }
+
+  <footer>
+    <button #cancelButton type="button" [disabled]="loading" (click)="cancelled.emit()">
+      Cancel
+    </button>
+    <button
+      class="confirmation__danger"
+      type="button"
+      [disabled]="loading"
+      (click)="confirmed.emit()"
+    >
+      {{ confirmLabel() }}
+    </button>
+  </footer>
+</section>

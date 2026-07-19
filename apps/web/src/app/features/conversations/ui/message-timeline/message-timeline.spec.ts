@@ -31,6 +31,22 @@ function message(overrides: Partial<ConversationMessage> = {}): ConversationMess
 }
 
 describe('MessageTimeline', () => {
+  it('uses the conversation card as its header when integrated into the workspace', async () => {
+    await TestBed.configureTestingModule({ imports: [MessageTimeline] }).compileComponents();
+    const fixture = TestBed.createComponent(MessageTimeline);
+    fixture.componentRef.setInput('integrated', true);
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.timeline')?.classList.contains('timeline--integrated')).toBe(
+      true,
+    );
+    expect(element.querySelector('.timeline')?.getAttribute('aria-label')).toBe(
+      'Conversation messages',
+    );
+    expect(element.textContent).not.toContain('Conversation timeline');
+    expect(element.textContent).not.toContain('Messages');
+  });
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [MessageTimeline],
@@ -163,6 +179,67 @@ describe('MessageTimeline', () => {
     fixture.detectChanges();
     expect(text(fixture)).toContain('Message deleted');
     expect(text(fixture)).toContain('Unsupported message type');
+  });
+
+  it('renders reply previews, edited state, and receipt summaries from the server model', () => {
+    const fixture = TestBed.createComponent(MessageTimeline);
+    fixture.componentRef.setInput('activeConversationId', conversationId);
+    fixture.componentRef.setInput('currentUserId', currentUserId);
+    fixture.componentRef.setInput('messages', [message({
+      sender: { userId: currentUserId, username: 'me', email: 'me@example.test' },
+      editedAt: '2026-07-18T10:01:00Z',
+      replyTo: { id: otherUserId, senderId: otherUserId, senderUsername: 'peer', text: 'Earlier', isDeleted: false, type: 'Text' },
+      receiptSummary: { recipientCount: 3, deliveredCount: 3, readCount: 2 },
+    })]);
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('peer: Earlier');
+    expect(text(fixture)).toContain('Edited');
+    expect(text(fixture)).toContain('Read by 2 of 3');
+  });
+
+  it('offers reply for every message but edit and delete only for owned mutable messages', () => {
+    const fixture = TestBed.createComponent(MessageTimeline);
+    const own = message({ sender: { userId: currentUserId, username: 'me', email: 'me@example.test' } });
+    const reply = vi.fn();
+    const edit = vi.fn();
+    const remove = vi.fn();
+    fixture.componentInstance.replyRequested.subscribe(reply);
+    fixture.componentInstance.editRequested.subscribe(edit);
+    fixture.componentInstance.deleteRequested.subscribe(remove);
+    fixture.componentRef.setInput('activeConversationId', conversationId);
+    fixture.componentRef.setInput('currentUserId', currentUserId);
+    fixture.componentRef.setInput('messages', [own]);
+    fixture.detectChanges();
+    const buttons = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.timeline__actions button'));
+    buttons.find((button) => button.textContent?.includes('Reply'))?.click();
+    buttons.find((button) => button.textContent?.includes('Edit'))?.click();
+    buttons.find((button) => button.textContent?.includes('Delete'))?.click();
+    expect(reply).toHaveBeenCalledWith(own);
+    expect(edit).toHaveBeenCalledWith(own);
+    expect(remove).toHaveBeenCalledWith(own);
+  });
+
+  it('renders a persisted group system message as a centered compact notice', () => {
+    const fixture = TestBed.createComponent(MessageTimeline);
+    fixture.componentRef.setInput('activeConversationId', conversationId);
+    fixture.componentRef.setInput('currentUserId', currentUserId);
+    fixture.componentRef.setInput('messages', [
+      message({
+        type: 'System',
+        text: 'group-owner added new-member to the group.',
+        sender: { userId: currentUserId, username: 'group-owner', email: 'owner@example.test' },
+      }),
+    ]);
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.timeline__message--system')?.textContent).toContain(
+      'group-owner added new-member to the group.',
+    );
+    expect(element.querySelector('.timeline__message--system article')).toBeNull();
+    expect(element.querySelector('.timeline__message--own')).toBeNull();
+    expect(element.textContent).not.toContain('You');
+    expect(element.textContent).not.toContain('Unsupported message type');
   });
 
   it('renders an image message and optional caption without exposing its content URL', () => {

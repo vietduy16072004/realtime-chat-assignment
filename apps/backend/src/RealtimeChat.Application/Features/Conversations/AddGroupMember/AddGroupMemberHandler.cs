@@ -7,6 +7,7 @@ using RealtimeChat.Contracts.Conversations;
 using RealtimeChat.Contracts.Realtime;
 using RealtimeChat.Domain.Chat;
 using RealtimeChat.Domain.Identity;
+using RealtimeChat.Application.Features.Conversations.GroupSystemMessages;
 
 namespace RealtimeChat.Application.Features.Conversations.AddGroupMember;
 
@@ -16,7 +17,8 @@ public sealed class AddGroupMemberHandler(
     IConversationRepository conversations,
     IUnitOfWork unitOfWork,
     IRealtimeEventPublisher? realtimePublisher = null,
-    IRealtimeAudienceRepository? realtimeAudience = null)
+    IRealtimeAudienceRepository? realtimeAudience = null,
+    GroupSystemMessageWriter? systemMessages = null)
 {
     public async Task<ConversationDetailResponse> HandleAsync(
         Guid conversationId, Guid newUserId, CancellationToken cancellationToken)
@@ -47,7 +49,17 @@ public sealed class AddGroupMemberHandler(
             changed = true;
         }
 
-        if (changed) await unitOfWork.SaveChangesAsync(cancellationToken);
+        if (changed)
+        {
+            if (systemMessages is not null)
+                await systemMessages.WriteAsync(
+                    conversationId,
+                    ownerId,
+                    GroupSystemMessageKind.MemberAdded,
+                    newUserId,
+                    cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
         var model = await conversations.GetDetailAsync(conversationId, ownerId, cancellationToken)
             ?? throw new NotFoundException("Conversation was not found.");
         var response = ConversationSupport.ToDetail(model);

@@ -27,6 +27,9 @@ import { UserSearchApi } from './user-search-api.service';
 const searchDebounceMilliseconds = 275;
 const maximumGroupTitleLength = 200;
 const createOperationCancelled = Symbol('create-operation-cancelled');
+const managementOperationCancelled = Symbol('management-operation-cancelled');
+
+export type GroupManagementOperationType = 'rename' | 'remove' | 'transfer' | 'leave';
 
 export class ConversationOperationCancelledError extends Error {
   override readonly name = 'ConversationOperationCancelledError';
@@ -65,6 +68,24 @@ interface ActiveGroupCreateOperation {
   readonly result: Promise<ConversationDetail>;
 }
 
+interface ActiveAddGroupMemberOperation {
+  readonly conversationId: string;
+  readonly userId: string;
+  readonly sessionUserId: string;
+  readonly token: object;
+  readonly result: Promise<ConversationDetail>;
+}
+
+interface ActiveGroupManagementOperation {
+  readonly type: GroupManagementOperationType;
+  readonly conversationId: string;
+  readonly targetUserId: string | null;
+  readonly operationKey: string;
+  readonly sessionUserId: string;
+  readonly token: object;
+  readonly result: Promise<ConversationDetail | void>;
+}
+
 interface NormalizedGroupCreateInput {
   readonly title: string;
   readonly memberUserIds: readonly string[];
@@ -92,14 +113,24 @@ export class ConversationsFacade {
   private readonly createDirectErrorState = signal<ConversationsFeatureError | null>(null);
   private readonly creatingGroupState = signal(false);
   private readonly createGroupErrorState = signal<ConversationsFeatureError | null>(null);
+  private readonly addingGroupMemberUserIdState = signal<string | null>(null);
+  private readonly addGroupMemberErrorState = signal<ConversationsFeatureError | null>(null);
+  private readonly removingUserIdState = signal<string | null>(null);
+  private readonly transferTargetUserIdState = signal<string | null>(null);
+  private readonly leaveGroupLoadingState = signal(false);
+  private readonly renameGroupLoadingState = signal(false);
+  private readonly groupManagementErrorState = signal<ConversationsFeatureError | null>(null);
 
   private readonly operationCancellation = new Subject<void>();
+  private readonly managementCancellation = new Subject<void>();
   private readonly searchCommands = new Subject<SearchCommand | null>();
   private searchPipelineSubscription: Subscription | null = null;
   private listSubscription: Subscription | null = null;
   private activeListToken: object | null = null;
   private activeCreate: ActiveCreateOperation | null = null;
   private activeGroupCreate: ActiveGroupCreateOperation | null = null;
+  private activeAddGroupMember: ActiveAddGroupMemberOperation | null = null;
+  private activeGroupManagement: ActiveGroupManagementOperation | null = null;
   private searchGeneration = 0;
   private sessionUserId = this.currentAuthUserId();
 
@@ -121,11 +152,34 @@ export class ConversationsFacade {
   readonly searchStatus = this.searchStatusState.asReadonly();
   readonly searching = computed(() => this.searchStatusState() === 'pending');
   readonly searchError = this.searchErrorState.asReadonly();
+  readonly eligibleGroupMemberSearchResults = computed(() => {
+    const selectedConversation = this.selectedConversation();
+    if (selectedConversation?.type !== 'Group') {
+      return [];
+    }
+
+    const activeMemberIds = new Set(
+      selectedConversation.activeMembers
+        .map((member) => normalizeConversationId(member.userId))
+        .filter((memberId): memberId is string => memberId !== null),
+    );
+    return this.searchResultsState().filter((result) => {
+      const resultId = normalizeConversationId(result.id);
+      return resultId !== null && !activeMemberIds.has(resultId);
+    });
+  });
 
   readonly creatingDirectForUserId = this.creatingDirectForUserIdState.asReadonly();
   readonly createDirectError = this.createDirectErrorState.asReadonly();
   readonly creatingGroup = this.creatingGroupState.asReadonly();
   readonly createGroupError = this.createGroupErrorState.asReadonly();
+  readonly addingGroupMemberUserId = this.addingGroupMemberUserIdState.asReadonly();
+  readonly addGroupMemberError = this.addGroupMemberErrorState.asReadonly();
+  readonly removingUserId = this.removingUserIdState.asReadonly();
+  readonly transferTargetUserId = this.transferTargetUserIdState.asReadonly();
+  readonly leaveGroupLoading = this.leaveGroupLoadingState.asReadonly();
+  readonly renameGroupLoading = this.renameGroupLoadingState.asReadonly();
+  readonly groupManagementError = this.groupManagementErrorState.asReadonly();
 
   constructor() {
     this.searchPipelineSubscription = this.searchCommands
@@ -146,6 +200,7 @@ export class ConversationsFacade {
       this.searchPipelineSubscription?.unsubscribe();
       this.searchPipelineSubscription = null;
       this.operationCancellation.complete();
+      this.managementCancellation.complete();
     });
   }
 
@@ -158,9 +213,11 @@ export class ConversationsFacade {
   }
 
   setSelectedConversationId(conversationId: string | null): void {
-    this.selectedConversationIdState.set(
-      conversationId === null ? null : normalizeConversationId(conversationId),
-    );
+    const normalizedId = conversationId === null ? null : normalizeConversationId(conversationId);
+    if (normalizedId !== this.selectedConversationIdState()) {
+      this.cancelGroupManagement();
+    }
+    this.selectedConversationIdState.set(normalizedId);
   }
 
   reset(): void {
@@ -339,6 +396,324 @@ export class ConversationsFacade {
     return result;
   }
 
+  addGroupMember(conversationId: string, userId: string): Promise<ConversationDetail> {
+    const sessionUserId = this.ensureSessionSynchronized();
+    if (sessionUserId === null) {
+      return this.rejectAddGroupMemberValidation('An authenticated session is required.');
+    }
+    if (this.activeGroupManagement) {
+      return Promise.reject(new RangeError('Another group management operation is in progress.'));
+    }
+
+    const normalizedConversationId = normalizeConversationId(conversationId);
+    if (normalizedConversationId === null) {
+      return this.rejectAddGroupMemberValidation('A valid conversation id is required.');
+    }
+
+    const normalizedUserId = normalizeConversationId(userId);
+    if (normalizedUserId === null) {
+      return this.rejectAddGroupMemberValidation('A valid user id is required.');
+    }
+    if (normalizedUserId === normalizeConversationId(sessionUserId)) {
+      return this.rejectAddGroupMemberValidation('The owner is already an active member.');
+    }
+
+    if (this.activeAddGroupMember) {
+      return this.activeAddGroupMember.conversationId === normalizedConversationId &&
+        this.activeAddGroupMember.userId === normalizedUserId
+        ? this.activeAddGroupMember.result
+        : Promise.reject(new RangeError('Another group member is already being added.'));
+    }
+
+    const selectedConversation = this.selectedConversation();
+    if (
+      normalizeConversationId(selectedConversation?.id ?? '') === normalizedConversationId &&
+      selectedConversation?.activeMembers.some(
+        (member) => normalizeConversationId(member.userId) === normalizedUserId,
+      )
+    ) {
+      return this.rejectAddGroupMemberValidation('This user is already an active member.');
+    }
+
+    const token = {};
+    this.addingGroupMemberUserIdState.set(normalizedUserId);
+    this.addGroupMemberErrorState.set(null);
+
+    const result = firstValueFrom(
+      this.conversationsApi
+        .addGroupMember(normalizedConversationId, normalizedUserId)
+        .pipe(
+          takeUntil(this.operationCancellation),
+          defaultIfEmpty(createOperationCancelled),
+        ),
+    )
+      .then((outcome) => {
+        if (outcome === createOperationCancelled) {
+          throw new ConversationOperationCancelledError();
+        }
+
+        const conversation = outcome;
+        if (this.isAddGroupMemberCurrent(token, sessionUserId)) {
+          this.applyConversationDetail(conversation);
+          this.reloadConversations();
+        }
+        return conversation;
+      })
+      .catch((error: unknown) => {
+        if (
+          !(error instanceof ConversationOperationCancelledError) &&
+          this.isAddGroupMemberCurrent(token, sessionUserId)
+        ) {
+          this.addGroupMemberErrorState.set(
+            toFeatureError(error, 'The group member could not be added.'),
+          );
+        }
+        throw error;
+      })
+      .finally(() => {
+        if (this.isAddGroupMemberCurrent(token, sessionUserId)) {
+          this.activeAddGroupMember = null;
+          this.addingGroupMemberUserIdState.set(null);
+        }
+      });
+
+    this.activeAddGroupMember = {
+      conversationId: normalizedConversationId,
+      userId: normalizedUserId,
+      sessionUserId,
+      token,
+      result,
+    };
+    return result;
+  }
+
+  clearAddGroupMemberError(): void {
+    if (this.activeAddGroupMember === null) {
+      this.addGroupMemberErrorState.set(null);
+    }
+  }
+
+  removeGroupMember(conversationId: string, userId: string): Promise<ConversationDetail> {
+    const validation = this.validateGroupManagementTarget(conversationId, userId, true);
+    if (validation instanceof RangeError) {
+      return this.rejectGroupManagementValidation(validation.message);
+    }
+    return this.startGroupManagement(
+      'remove',
+      validation.conversationId,
+      validation.userId,
+      validation.userId,
+      () => this.conversationsApi.removeGroupMember(validation.conversationId, validation.userId),
+      true,
+    ) as Promise<ConversationDetail>;
+  }
+
+  transferGroupOwnership(conversationId: string, userId: string): Promise<ConversationDetail> {
+    const validation = this.validateGroupManagementTarget(conversationId, userId, true);
+    if (validation instanceof RangeError) {
+      return this.rejectGroupManagementValidation(validation.message);
+    }
+    return this.startGroupManagement(
+      'transfer',
+      validation.conversationId,
+      validation.userId,
+      validation.userId,
+      () => this.conversationsApi.transferGroupOwnership(validation.conversationId, validation.userId),
+      true,
+    ) as Promise<ConversationDetail>;
+  }
+
+  leaveGroup(conversationId: string): Promise<void> {
+    const sessionUserId = this.ensureSessionSynchronized();
+    const normalizedId = normalizeConversationId(conversationId);
+    const conversation = this.selectedConversation();
+    if (!sessionUserId || !normalizedId || normalizeConversationId(conversation?.id ?? '') !== normalizedId) {
+      return this.rejectGroupManagementValidation('A current group conversation is required.');
+    }
+    if (conversation?.type !== 'Group') {
+      return this.rejectGroupManagementValidation('This operation is only valid for group conversations.');
+    }
+    if (conversation.currentUserRole === 'Owner') {
+      return this.rejectGroupManagementValidation('Transfer ownership before leaving the group.');
+    }
+
+    return this.startGroupManagement(
+      'leave', normalizedId, null, 'leave', () => this.conversationsApi.leaveGroup(normalizedId), false,
+    ) as Promise<void>;
+  }
+
+  renameGroup(conversationId: string, title: string): Promise<ConversationDetail> {
+    const sessionUserId = this.ensureSessionSynchronized();
+    const normalizedId = normalizeConversationId(conversationId);
+    const normalizedTitle = title.trim();
+    const conversation = this.selectedConversation();
+    if (!sessionUserId || !normalizedId || normalizeConversationId(conversation?.id ?? '') !== normalizedId) {
+      return this.rejectGroupManagementValidation('A current group conversation is required.');
+    }
+    if (conversation?.type !== 'Group' || conversation.currentUserRole !== 'Owner') {
+      return this.rejectGroupManagementValidation('Only the group owner can rename this conversation.');
+    }
+    if (!normalizedTitle || normalizedTitle.length > maximumGroupTitleLength) {
+      return this.rejectGroupManagementValidation(
+        'A group title containing at most 200 characters is required.',
+      );
+    }
+
+    return this.startGroupManagement(
+      'rename',
+      normalizedId,
+      null,
+      normalizedTitle,
+      () => this.conversationsApi.updateGroupTitle(normalizedId, normalizedTitle),
+      false,
+    ) as Promise<ConversationDetail>;
+  }
+
+  clearGroupManagementError(): void {
+    if (this.activeGroupManagement === null) {
+      this.groupManagementErrorState.set(null);
+    }
+  }
+
+  private startGroupManagement(
+    type: GroupManagementOperationType,
+    conversationId: string,
+    targetUserId: string | null,
+    operationKey: string,
+    mutationFactory: () => Observable<void | ConversationDetail>,
+    reloadDetail: boolean,
+  ): Promise<ConversationDetail | void> {
+    const sessionUserId = this.ensureSessionSynchronized();
+    if (sessionUserId === null) {
+      return this.rejectGroupManagementValidation('An authenticated session is required.');
+    }
+    if (this.activeGroupManagement) {
+      const active = this.activeGroupManagement;
+      return active.type === type && active.conversationId === conversationId &&
+        active.targetUserId === targetUserId && active.operationKey === operationKey
+        ? active.result
+        : Promise.reject(new RangeError('Another group management operation is in progress.'));
+    }
+    if (this.activeAddGroupMember) {
+      return Promise.reject(new RangeError('Another group member operation is in progress.'));
+    }
+
+    const token = {};
+    this.groupManagementErrorState.set(null);
+    if (type === 'remove') this.removingUserIdState.set(targetUserId);
+    if (type === 'transfer') this.transferTargetUserIdState.set(targetUserId);
+    if (type === 'leave') this.leaveGroupLoadingState.set(true);
+    if (type === 'rename') this.renameGroupLoadingState.set(true);
+
+    const result = (async () => {
+      const mutationResult = await firstValueFrom(mutationFactory().pipe(
+        takeUntil(this.operationCancellation),
+        takeUntil(this.managementCancellation),
+        defaultIfEmpty(managementOperationCancelled),
+      ));
+      if (mutationResult === managementOperationCancelled) {
+        throw new ConversationOperationCancelledError();
+      }
+
+      let detail: ConversationDetail | null = mutationResult ?? null;
+      if (reloadDetail) {
+        const detailResult = await firstValueFrom(this.conversationsApi.getConversation(conversationId).pipe(
+          takeUntil(this.operationCancellation),
+          takeUntil(this.managementCancellation),
+          defaultIfEmpty(managementOperationCancelled),
+        ));
+        if (detailResult === managementOperationCancelled) {
+          throw new ConversationOperationCancelledError();
+        }
+        detail = detailResult;
+      }
+
+      if (this.isGroupManagementCurrent(token, sessionUserId, conversationId)) {
+        if (detail) this.applyConversationDetail(detail);
+        if (type === 'leave') this.selectedConversationIdState.set(null);
+        this.reloadConversations();
+      }
+      return type === 'leave' ? undefined : (detail as ConversationDetail);
+    })()
+      .catch((error: unknown) => {
+        if (!(error instanceof ConversationOperationCancelledError) &&
+          this.isGroupManagementCurrent(token, sessionUserId, conversationId)) {
+          this.groupManagementErrorState.set(
+            toFeatureError(error, 'The group operation could not be completed.'),
+          );
+        }
+        throw error;
+      })
+      .finally(() => {
+        if (this.isGroupManagementCurrent(token, sessionUserId, conversationId)) {
+          this.activeGroupManagement = null;
+          this.clearGroupManagementLoading();
+        }
+      });
+
+    this.activeGroupManagement = {
+      type,
+      conversationId,
+      targetUserId,
+      operationKey,
+      sessionUserId,
+      token,
+      result,
+    };
+    return result;
+  }
+
+  private validateGroupManagementTarget(
+    conversationId: string,
+    userId: string,
+    ownerRequired: boolean,
+  ): { conversationId: string; userId: string } | RangeError {
+    const normalizedConversationId = normalizeConversationId(conversationId);
+    const normalizedUserId = normalizeConversationId(userId);
+    const conversation = this.selectedConversation();
+    if (!normalizedConversationId || !normalizedUserId ||
+      normalizeConversationId(conversation?.id ?? '') !== normalizedConversationId) {
+      return new RangeError('A current group conversation and valid member are required.');
+    }
+    if (conversation?.type !== 'Group' || (ownerRequired && conversation.currentUserRole !== 'Owner')) {
+      return new RangeError('Only the group owner can perform this operation.');
+    }
+    const target = conversation.activeMembers.find(
+      (member) => normalizeConversationId(member.userId) === normalizedUserId,
+    );
+    if (!target || target.role !== 'Member') {
+      return new RangeError('The target must be an active group member.');
+    }
+    return { conversationId: normalizedConversationId, userId: normalizedUserId };
+  }
+
+  private isGroupManagementCurrent(token: object, sessionUserId: string, conversationId: string): boolean {
+    return this.activeGroupManagement?.token === token &&
+      this.selectedConversationIdState() === conversationId && this.isSessionCurrent(sessionUserId);
+  }
+
+  private rejectGroupManagementValidation(message: string): Promise<never> {
+    const error = new RangeError(message);
+    if (this.activeGroupManagement === null) {
+      this.groupManagementErrorState.set(toFeatureError(error, message));
+    }
+    return Promise.reject(error);
+  }
+
+  private cancelGroupManagement(): void {
+    if (this.activeGroupManagement) this.managementCancellation.next();
+    this.activeGroupManagement = null;
+    this.clearGroupManagementLoading();
+    this.groupManagementErrorState.set(null);
+  }
+
+  private clearGroupManagementLoading(): void {
+    this.removingUserIdState.set(null);
+    this.transferTargetUserIdState.set(null);
+    this.leaveGroupLoadingState.set(false);
+    this.renameGroupLoadingState.set(false);
+  }
+
   private startConversationLoad(forceReload: boolean): void {
     const sessionUserId = this.ensureSessionSynchronized();
     if (sessionUserId === null) {
@@ -464,12 +839,47 @@ export class ConversationsFacade {
     return this.activeGroupCreate?.token === token && this.isSessionCurrent(sessionUserId);
   }
 
+  private isAddGroupMemberCurrent(token: object, sessionUserId: string): boolean {
+    return this.activeAddGroupMember?.token === token && this.isSessionCurrent(sessionUserId);
+  }
+
   private rejectGroupCreateValidation(message: string): Promise<never> {
     const error = new RangeError(message);
     if (this.activeGroupCreate === null) {
       this.createGroupErrorState.set(toFeatureError(error, message));
     }
     return Promise.reject(error);
+  }
+
+  private rejectAddGroupMemberValidation(message: string): Promise<never> {
+    const error = new RangeError(message);
+    if (this.activeAddGroupMember === null) {
+      this.addGroupMemberErrorState.set(toFeatureError(error, message));
+    }
+    return Promise.reject(error);
+  }
+
+  private applyConversationDetail(detail: ConversationDetail): void {
+    const detailId = normalizeConversationId(detail.id);
+    if (detailId === null) {
+      return;
+    }
+
+    this.conversationsState.update((conversations) =>
+      conversations.map((conversation) =>
+        normalizeConversationId(conversation.id) === detailId
+          ? {
+              ...conversation,
+              type: detail.type,
+              title: detail.title,
+              createdAt: detail.createdAt,
+              lastMessageAt: detail.lastMessageAt,
+              currentUserRole: detail.currentUserRole,
+              activeMembers: detail.activeMembers,
+            }
+          : conversation,
+      ),
+    );
   }
 
   private cancelConversationLoad(): void {
@@ -487,6 +897,9 @@ export class ConversationsFacade {
     this.searchCommands.next(null);
     this.activeCreate = null;
     this.activeGroupCreate = null;
+    this.activeAddGroupMember = null;
+    this.activeGroupManagement = null;
+    this.clearGroupManagementLoading();
   }
 
   private clearState(): void {
@@ -502,6 +915,13 @@ export class ConversationsFacade {
     this.createDirectErrorState.set(null);
     this.creatingGroupState.set(false);
     this.createGroupErrorState.set(null);
+    this.addingGroupMemberUserIdState.set(null);
+    this.addGroupMemberErrorState.set(null);
+    this.removingUserIdState.set(null);
+    this.transferTargetUserIdState.set(null);
+    this.leaveGroupLoadingState.set(false);
+    this.renameGroupLoadingState.set(false);
+    this.groupManagementErrorState.set(null);
   }
 }
 

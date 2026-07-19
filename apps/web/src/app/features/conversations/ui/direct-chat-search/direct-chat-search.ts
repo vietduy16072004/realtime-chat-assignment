@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   EventEmitter,
+  HostListener,
   Input,
   Output,
   ViewChild,
@@ -45,5 +46,12 @@ export class DirectChatSearch implements AfterViewInit {
 
   createIsBusy(): boolean {
     return this.creatingTargetUserId !== null;
+  }
+
+  @HostListener('document:keydown.escape')
+  closeOnEscape(): void {
+    if (!this.createIsBusy()) {
+      this.closed.emit();
+    }
   }
 }

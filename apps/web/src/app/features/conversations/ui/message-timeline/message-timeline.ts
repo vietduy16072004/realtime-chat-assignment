@@ -33,10 +33,26 @@ export class MessageTimeline implements AfterViewChecked {
   @Input() hasMore = false;
   @Input() error: MessagesFeatureError | null = null;
   @Input() connectionState: RealtimeConnectionState = 'disconnected';
+  @Input() integrated = false;
+  @Input() editingMessage: ConversationMessage | null = null;
+  @Input() editDraft = '';
+  @Input() editLoading = false;
+  @Input() editError: MessagesFeatureError | null = null;
+  @Input() deleteTarget: ConversationMessage | null = null;
+  @Input() deleteLoading = false;
+  @Input() deleteError: MessagesFeatureError | null = null;
 
   @Output() readonly retry = new EventEmitter<void>();
   @Output() readonly loadOlder = new EventEmitter<void>();
   @Output() readonly retryConnection = new EventEmitter<void>();
+  @Output() readonly replyRequested = new EventEmitter<ConversationMessage>();
+  @Output() readonly editRequested = new EventEmitter<ConversationMessage>();
+  @Output() readonly editDraftChanged = new EventEmitter<string>();
+  @Output() readonly editSubmitted = new EventEmitter<void>();
+  @Output() readonly editCancelled = new EventEmitter<void>();
+  @Output() readonly deleteRequested = new EventEmitter<ConversationMessage>();
+  @Output() readonly deleteConfirmed = new EventEmitter<void>();
+  @Output() readonly deleteCancelled = new EventEmitter<void>();
 
   private renderedConversationId: string | null = null;
   private renderedNewestMessageId: string | null = null;
@@ -79,6 +95,41 @@ export class MessageTimeline implements AfterViewChecked {
       return 'Unsupported message type';
     }
     return message.text ?? '';
+  }
+
+  canEdit(message: ConversationMessage): boolean {
+    return this.isOwnMessage(message) && message.type === 'Text' && !message.isDeleted;
+  }
+
+  canDelete(message: ConversationMessage): boolean {
+    return this.isOwnMessage(message) &&
+      (message.type === 'Text' || message.type === 'Image') &&
+      !message.isDeleted;
+  }
+
+  isEditing(message: ConversationMessage): boolean {
+    return normalizeConversationId(this.editingMessage?.id ?? '') === normalizeConversationId(message.id);
+  }
+
+  receiptLabel(message: ConversationMessage): string {
+    const { recipientCount, deliveredCount, readCount } = message.receiptSummary;
+    if (readCount > 0) return recipientCount <= 1 ? 'Read' : `Read by ${readCount} of ${recipientCount}`;
+    if (deliveredCount > 0) {
+      return recipientCount <= 1 ? 'Delivered' : `Delivered to ${deliveredCount} of ${recipientCount}`;
+    }
+    return 'Sent';
+  }
+
+  replyPreviewLabel(message: ConversationMessage): string {
+    const reply = message.replyTo;
+    if (!reply) return '';
+    if (reply.isDeleted) return `${reply.senderUsername}: Message deleted`;
+    if (reply.type === 'Image') return `${reply.senderUsername}: Photo${reply.text ? ` — ${reply.text}` : ''}`;
+    return `${reply.senderUsername}: ${reply.text ?? 'Message'}`;
+  }
+
+  onEditInput(event: Event): void {
+    this.editDraftChanged.emit((event.target as HTMLTextAreaElement).value);
   }
 
   timestampLabel(value: string): string {
