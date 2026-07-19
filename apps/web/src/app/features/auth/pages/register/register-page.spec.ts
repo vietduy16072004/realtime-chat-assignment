@@ -123,7 +123,35 @@ describe('RegisterPage', () => {
     expect(element.querySelector('label[for="email"]')).toBeTruthy();
     expect(element.querySelector<HTMLInputElement>('#email')?.autocomplete).toBe('email');
     expect(element.querySelector<HTMLInputElement>('#username')?.autocomplete).toBe('username');
-    expect(element.querySelector<HTMLInputElement>('#new-password')?.autocomplete).toBe('new-password');
+    expect(element.querySelector<HTMLInputElement>('#new-password')?.autocomplete).toBe(
+      'new-password',
+    );
+    expect(element.querySelector<HTMLInputElement>('#confirm-password')?.autocomplete).toBe(
+      'new-password',
+    );
+  });
+
+  it('toggles password and confirmation visibility independently', () => {
+    const element = fixture.nativeElement as HTMLElement;
+    const password = element.querySelector<HTMLInputElement>('#new-password');
+    const confirmation = element.querySelector<HTMLInputElement>('#confirm-password');
+
+    expect(password?.type).toBe('password');
+    expect(confirmation?.type).toBe('password');
+    element.querySelector<HTMLButtonElement>('[aria-label="Show password"]')?.click();
+    fixture.detectChanges();
+    expect(password?.type).toBe('text');
+    expect(confirmation?.type).toBe('password');
+
+    element.querySelector<HTMLButtonElement>('[aria-label="Show confirm password"]')?.click();
+    fixture.detectChanges();
+    expect(password?.type).toBe('text');
+    expect(confirmation?.type).toBe('text');
+    expect(
+      element
+        .querySelector<HTMLButtonElement>('[aria-label="Hide confirm password"]')
+        ?.getAttribute('aria-pressed'),
+    ).toBe('true');
   });
 
   it('associates touched invalid fields with stable accessible error and hint IDs', () => {
@@ -139,7 +167,9 @@ describe('RegisterPage', () => {
 
     expect(element.querySelector('#email')?.getAttribute('aria-invalid')).toBe('true');
     expect(element.querySelector('#email')?.getAttribute('aria-describedby')).toBe('email-error');
-    expect(element.querySelector('#username')?.getAttribute('aria-describedby')).toBe('username-error');
+    expect(element.querySelector('#username')?.getAttribute('aria-describedby')).toBe(
+      'username-error',
+    );
     expect(element.querySelector('#new-password')?.getAttribute('aria-describedby')).toBe(
       'password-hint password-error',
     );
@@ -181,11 +211,15 @@ describe('RegisterPage', () => {
       password: 'Password1',
       confirmPassword: 'Password1',
     });
+    fixture.componentInstance.passwordVisible = true;
+    fixture.componentInstance.confirmPasswordVisible = true;
 
     await fixture.componentInstance.submit();
 
     expect(fixture.componentInstance.form.controls.password.value).toBe('');
     expect(fixture.componentInstance.form.controls.confirmPassword.value).toBe('');
+    expect(fixture.componentInstance.passwordVisible).toBe(false);
+    expect(fixture.componentInstance.confirmPasswordVisible).toBe(false);
     expect(navigate).toHaveBeenCalledWith('/app');
   });
 });

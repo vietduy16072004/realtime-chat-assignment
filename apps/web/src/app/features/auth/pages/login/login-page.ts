@@ -17,6 +17,7 @@ export class LoginPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly auth = inject(AuthFacade);
+  passwordVisible = false;
 
   readonly form = this.formBuilder.group({
     login: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(320)]],
@@ -24,7 +25,13 @@ export class LoginPage {
   });
 
   constructor() {
-    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.auth.clearOperationError());
+    this.form.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.auth.clearOperationError());
+  }
+
+  togglePasswordVisibility(): void {
+    this.passwordVisible = !this.passwordVisible;
   }
 
   async submit(): Promise<void> {
@@ -36,6 +43,7 @@ export class LoginPage {
     const success = await this.auth.login(this.form.getRawValue());
     if (success) {
       this.form.controls.password.reset();
+      this.passwordVisible = false;
       await this.router.navigateByUrl(
         safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')),
       );
