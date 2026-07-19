@@ -23,10 +23,7 @@ import { normalizeConversationId } from '../models/conversation-id';
 import { validateImageFile } from '../models/image-file-validation';
 import { ConversationMessage, MediaAssetResponse } from '../models/message.models';
 import { BROWSER_OBJECT_URLS } from '../presentation/browser-object-urls';
-import {
-  ChatRealtimeNotification,
-  ChatRealtimeService,
-} from '../realtime/chat-realtime.service';
+import { ChatRealtimeNotification, ChatRealtimeService } from '../realtime/chat-realtime.service';
 import { ConversationsFacade } from './conversations.facade';
 import { MessagesApi } from './messages-api.service';
 
@@ -384,12 +381,13 @@ export class ConversationMessagesFacade {
     }
 
     const reusable = this.pendingTextRetry;
-    const clientMessageId = reusable?.conversationId === conversationId &&
+    const clientMessageId =
+      reusable?.conversationId === conversationId &&
       reusable.sessionUserId === sessionUserId &&
       reusable.normalizedText === normalizedText &&
       reusable.replyToMessageId === replyToMessageId
-      ? reusable.clientMessageId
-      : normalizeConversationId(this.clientMessageIdFactory());
+        ? reusable.clientMessageId
+        : normalizeConversationId(this.clientMessageIdFactory());
     if (!clientMessageId) {
       return this.rejectSendValidation('A valid client message id could not be generated.');
     }
@@ -459,8 +457,11 @@ export class ConversationMessagesFacade {
 
   retryText(): Promise<ConversationMessage> {
     const retry = this.pendingTextRetry;
-    if (!retry || retry.conversationId !== this.activeConversationIdState() ||
-      retry.sessionUserId !== this.sessionUserId) {
+    if (
+      !retry ||
+      retry.conversationId !== this.activeConversationIdState() ||
+      retry.sessionUserId !== this.sessionUserId
+    ) {
       return this.rejectSendValidation('There is no message waiting to be retried.');
     }
     const currentReplyId = normalizeConversationId(this.replyTargetState()?.id ?? '') ?? null;
@@ -513,7 +514,7 @@ export class ConversationMessagesFacade {
     if (this.activeMessageMutation) {
       return this.activeMessageMutation.type === 'edit' &&
         this.activeMessageMutation.messageId === messageId
-        ? this.activeMessageMutation.result as Promise<ConversationMessage>
+        ? (this.activeMessageMutation.result as Promise<ConversationMessage>)
         : Promise.reject(new RangeError('Another message action is in progress.'));
     }
 
@@ -521,10 +522,9 @@ export class ConversationMessagesFacade {
     this.editLoadingState.set(true);
     this.editErrorState.set(null);
     const result = firstValueFrom(
-      this.messagesApi.editTextMessage(conversationId, messageId, normalizedText).pipe(
-        takeUntil(this.operationCancellation),
-        defaultIfEmpty(messageOperationCancelled),
-      ),
+      this.messagesApi
+        .editTextMessage(conversationId, messageId, normalizedText)
+        .pipe(takeUntil(this.operationCancellation), defaultIfEmpty(messageOperationCancelled)),
     )
       .then((outcome) => {
         if (outcome === messageOperationCancelled) throw new MessageOperationCancelledError();
@@ -536,8 +536,10 @@ export class ConversationMessagesFacade {
         return outcome;
       })
       .catch((error: unknown) => {
-        if (!(error instanceof MessageOperationCancelledError) &&
-          this.isMessageMutationCurrent(token, conversationId, sessionUserId)) {
+        if (
+          !(error instanceof MessageOperationCancelledError) &&
+          this.isMessageMutationCurrent(token, conversationId, sessionUserId)
+        ) {
           this.editErrorState.set(toMessageActionError(error, 'The message could not be edited.'));
           this.handleMutationAccessError(error, conversationId);
         }
@@ -551,7 +553,12 @@ export class ConversationMessagesFacade {
       });
 
     this.activeMessageMutation = {
-      type: 'edit', conversationId, messageId, sessionUserId, token, result,
+      type: 'edit',
+      conversationId,
+      messageId,
+      sessionUserId,
+      token,
+      result,
     };
     return result;
   }
@@ -585,7 +592,7 @@ export class ConversationMessagesFacade {
     if (this.activeMessageMutation) {
       return this.activeMessageMutation.type === 'delete' &&
         this.activeMessageMutation.messageId === messageId
-        ? this.activeMessageMutation.result as Promise<void>
+        ? (this.activeMessageMutation.result as Promise<void>)
         : Promise.reject(new RangeError('Another message action is in progress.'));
     }
 
@@ -593,10 +600,9 @@ export class ConversationMessagesFacade {
     this.deleteLoadingState.set(true);
     this.deleteErrorState.set(null);
     const result = firstValueFrom(
-      this.messagesApi.deleteMessage(conversationId, messageId).pipe(
-        takeUntil(this.operationCancellation),
-        defaultIfEmpty(messageOperationCancelled),
-      ),
+      this.messagesApi
+        .deleteMessage(conversationId, messageId)
+        .pipe(takeUntil(this.operationCancellation), defaultIfEmpty(messageOperationCancelled)),
     )
       .then((outcome) => {
         if (outcome === messageOperationCancelled) throw new MessageOperationCancelledError();
@@ -607,9 +613,13 @@ export class ConversationMessagesFacade {
         }
       })
       .catch((error: unknown) => {
-        if (!(error instanceof MessageOperationCancelledError) &&
-          this.isMessageMutationCurrent(token, conversationId, sessionUserId)) {
-          this.deleteErrorState.set(toMessageActionError(error, 'The message could not be deleted.'));
+        if (
+          !(error instanceof MessageOperationCancelledError) &&
+          this.isMessageMutationCurrent(token, conversationId, sessionUserId)
+        ) {
+          this.deleteErrorState.set(
+            toMessageActionError(error, 'The message could not be deleted.'),
+          );
           this.handleMutationAccessError(error, conversationId);
         }
         throw error;
@@ -622,7 +632,12 @@ export class ConversationMessagesFacade {
       });
 
     this.activeMessageMutation = {
-      type: 'delete', conversationId, messageId, sessionUserId, token, result,
+      type: 'delete',
+      conversationId,
+      messageId,
+      sessionUserId,
+      token,
+      result,
     };
     return result;
   }
@@ -718,7 +733,8 @@ export class ConversationMessagesFacade {
         : Promise.reject(new RangeError('Another image message is already being sent.'));
     }
 
-    const clientMessageId = selection.clientMessageId ?? normalizeConversationId(this.clientMessageIdFactory());
+    const clientMessageId =
+      selection.clientMessageId ?? normalizeConversationId(this.clientMessageIdFactory());
     if (!clientMessageId) {
       return this.rejectImageSend('A valid client message id could not be generated.');
     }
@@ -788,7 +804,9 @@ export class ConversationMessagesFacade {
           this.imageErrorState.set(
             toFeatureError(
               error,
-              stage === 'upload' ? 'The image could not be uploaded.' : 'The image message could not be sent.',
+              stage === 'upload'
+                ? 'The image could not be uploaded.'
+                : 'The image message could not be sent.',
             ),
           );
         }
@@ -819,6 +837,14 @@ export class ConversationMessagesFacade {
 
   clearImageError(): void {
     this.imageErrorState.set(null);
+  }
+
+  acceptSentImage(message: ConversationMessage): void {
+    if (normalizeConversationId(message.conversationId) !== this.activeConversationIdState())
+      return;
+    this.messagesState.set(mergeMessages(this.messagesState(), [message]));
+    this.conversations.reloadConversations();
+    this.replyTargetState.set(null);
   }
 
   retryConnection(): Promise<void> {
@@ -878,7 +904,9 @@ export class ConversationMessagesFacade {
             return;
           }
           this.messagesState.set(
-            preserveExisting ? mergeMessages(this.messagesState(), page.items) : mergeMessages([], page.items),
+            preserveExisting
+              ? mergeMessages(this.messagesState(), page.items)
+              : mergeMessages([], page.items),
           );
           this.reconcileActionTargets();
           if (!preserveExisting || this.nextCursorState() === null) {
@@ -919,10 +947,16 @@ export class ConversationMessagesFacade {
 
     if (notification.eventName === 'message.deleted' && notification.messageId) {
       const deletedMessageId = normalizeConversationId(notification.messageId);
-      if (deletedMessageId && normalizeConversationId(this.editingMessageState()?.id ?? '') === deletedMessageId) {
+      if (
+        deletedMessageId &&
+        normalizeConversationId(this.editingMessageState()?.id ?? '') === deletedMessageId
+      ) {
         this.clearEditState();
       }
-      if (deletedMessageId && normalizeConversationId(this.deleteTargetState()?.id ?? '') === deletedMessageId) {
+      if (
+        deletedMessageId &&
+        normalizeConversationId(this.deleteTargetState()?.id ?? '') === deletedMessageId
+      ) {
         this.clearDeleteState();
       }
     }
@@ -1008,16 +1042,20 @@ export class ConversationMessagesFacade {
         this.isSessionCurrent(operation.sessionUserId)
       ) {
         const target = operation.desired;
-        const request = target === 'read'
-          ? this.messagesApi.markMessageRead(operation.conversationId, operation.messageId)
-          : this.messagesApi.markMessageDelivered(operation.conversationId, operation.messageId);
+        const request =
+          target === 'read'
+            ? this.messagesApi.markMessageRead(operation.conversationId, operation.messageId)
+            : this.messagesApi.markMessageDelivered(operation.conversationId, operation.messageId);
         const outcome = await firstValueFrom(
           request.pipe(
             takeUntil(this.receiptCancellation),
             defaultIfEmpty(receiptOperationCancelled),
           ),
         );
-        if (outcome === receiptOperationCancelled || !this.isSessionCurrent(operation.sessionUserId)) {
+        if (
+          outcome === receiptOperationCancelled ||
+          !this.isSessionCurrent(operation.sessionUserId)
+        ) {
           return;
         }
 
@@ -1137,17 +1175,23 @@ export class ConversationMessagesFacade {
 
   private canMutateMessage(message: ConversationMessage, editOnly: boolean): boolean {
     const senderId = normalizeConversationId(message.sender.userId);
-    const typeAllowed = editOnly ? message.type === 'Text' : message.type === 'Text' || message.type === 'Image';
-    return this.isMessageInActiveConversation(message) &&
+    const typeAllowed = editOnly
+      ? message.type === 'Text'
+      : message.type === 'Text' || message.type === 'Image';
+    return (
+      this.isMessageInActiveConversation(message) &&
       senderId !== null &&
       senderId === this.sessionUserId &&
       !message.isDeleted &&
-      typeAllowed;
+      typeAllowed
+    );
   }
 
   private reconcileActionTargets(): void {
     const byId = new Map(
-      this.messagesState().map((message) => [normalizeConversationId(message.id), message] as const),
+      this.messagesState().map(
+        (message) => [normalizeConversationId(message.id), message] as const,
+      ),
     );
     const replyId = normalizeConversationId(this.replyTargetState()?.id ?? '');
     if (replyId) {
@@ -1308,17 +1352,20 @@ function toFeatureError(error: unknown, fallbackMessage: string): MessagesFeatur
 }
 
 function isAmbiguousSendError(error: unknown): boolean {
-  return !(error instanceof ApiError) ||
+  return (
+    !(error instanceof ApiError) ||
     error.category === 'network' ||
     error.category === 'unavailable' ||
     error.category === 'server' ||
-    (error.status !== null && error.status >= 500);
+    (error.status !== null && error.status >= 500)
+  );
 }
 
 function toSendFeatureError(error: unknown): MessagesFeatureError {
   if (error instanceof ApiError && error.status === 409) {
     return {
-      message: 'This retry identity conflicts with another message. Review the draft before sending again.',
+      message:
+        'This retry identity conflicts with another message. Review the draft before sending again.',
       category: 'conflict',
       status: 409,
     };

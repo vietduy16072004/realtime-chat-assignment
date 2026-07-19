@@ -59,6 +59,19 @@ void main() {
     );
     expect(adapter.requests, isEmpty);
   });
+
+  test('uses the non-generating AI image status endpoint', () async {
+    final adapter = _ChatAdapter();
+    final repository = DioChatRepository(_dio(adapter));
+
+    final status = await repository.getAiImageStatus();
+
+    expect(adapter.requests.single.method, 'GET');
+    expect(adapter.requests.single.path, '/api/ai-images/status');
+    expect(status.connectionStatus.name, 'connected');
+    expect(status.modelStatus.name, 'available');
+    expect(status.generationStatus.name, 'notVerified');
+  });
 }
 
 Dio _dio(HttpClientAdapter adapter) =>
@@ -75,6 +88,15 @@ final class _ChatAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
+    if (options.path == '/api/ai-images/status') {
+      return ResponseBody.fromString(
+        jsonEncode(_aiImageStatusJson),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
     if (options.method == 'DELETE' ||
         options.path.endsWith('/leave') ||
         options.path.endsWith('/transfer-ownership') ||
@@ -111,4 +133,15 @@ const _detailJson = <String, Object?>{
       'joinedAt': '2026-07-19T12:00:00Z',
     },
   ],
+};
+
+const _aiImageStatusJson = <String, Object?>{
+  'enabled': true,
+  'configured': true,
+  'provider': 'OpenAI',
+  'configuredModel': 'gpt-image-2',
+  'connectionStatus': 'connected',
+  'modelStatus': 'available',
+  'generationStatus': 'notVerified',
+  'message': 'OpenAI connection succeeded.',
 };

@@ -5,11 +5,13 @@ final class ApiFailure implements Exception {
     required this.message,
     this.statusCode,
     this.validationMessages = const [],
+    this.code,
   });
 
   final String message;
   final int? statusCode;
   final List<String> validationMessages;
+  final String? code;
 
   String get displayMessage =>
       validationMessages.isEmpty ? message : validationMessages.join('\n');
@@ -26,6 +28,7 @@ final class ApiFailure implements Exception {
         message: detail ?? title ?? _statusMessage(response?.statusCode),
         statusCode: response?.statusCode,
         validationMessages: validation,
+        code: _stringValue(json['code']),
       );
     }
 

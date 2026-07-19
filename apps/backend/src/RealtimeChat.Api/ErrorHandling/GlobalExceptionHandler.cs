@@ -24,6 +24,8 @@ public sealed class GlobalExceptionHandler(
             NotFoundException => StatusCodes.Status404NotFound,
             ConflictException => StatusCodes.Status409Conflict,
             MediaStorageException => StatusCodes.Status503ServiceUnavailable,
+            AiImageGenerationException { Kind: AiImageFailureKind.RateLimited } => StatusCodes.Status429TooManyRequests,
+            AiImageGenerationException => StatusCodes.Status503ServiceUnavailable,
             _ => StatusCodes.Status500InternalServerError,
         };
 
@@ -32,15 +34,19 @@ public sealed class GlobalExceptionHandler(
             ? environment.IsDevelopment() ? exception.Message : "An unexpected error occurred."
             : exception.Message;
 
+        var problemDetails = new ProblemDetails
+        {
+            Status = statusCode,
+            Title = ReasonPhrases.GetReasonPhrase(statusCode),
+            Detail = detail,
+        };
+        if (exception is AiImageGenerationException aiImageException)
+            problemDetails.Extensions["code"] = aiImageException.SafeCode;
+
         return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = httpContext,
-            ProblemDetails = new ProblemDetails
-            {
-                Status = statusCode,
-                Title = ReasonPhrases.GetReasonPhrase(statusCode),
-                Detail = detail,
-            },
+            ProblemDetails = problemDetails,
             Exception = exception,
         });
     }

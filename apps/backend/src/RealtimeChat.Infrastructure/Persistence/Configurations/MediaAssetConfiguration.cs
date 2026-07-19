@@ -23,6 +23,9 @@ public sealed class MediaAssetConfiguration : IEntityTypeConfiguration<MediaAsse
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
         builder.Property(x => x.AttachedAt).HasColumnName("attached_at");
         builder.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+        builder.Property(x => x.Origin).HasColumnName("origin").HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.Provider).HasColumnName("provider").HasMaxLength(100);
+        builder.Property(x => x.Model).HasColumnName("model").HasMaxLength(100);
         builder.HasIndex(x => x.ObjectKey).HasDatabaseName("ux_media_assets_object_key").IsUnique();
         builder.HasIndex(x => new { x.OwnerUserId, x.CreatedAt }).HasDatabaseName("ix_media_assets_owner_created");
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);

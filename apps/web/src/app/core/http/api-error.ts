@@ -28,7 +28,10 @@ export class ApiError extends Error {
 }
 
 const statusDefaults: Readonly<
-  Record<number, { readonly category: ApiErrorCategory; readonly title: string; readonly message: string }>
+  Record<
+    number,
+    { readonly category: ApiErrorCategory; readonly title: string; readonly message: string }
+  >
 > = {
   400: { category: 'validation', title: 'Invalid request', message: 'The request is invalid.' },
   401: {
@@ -41,7 +44,11 @@ const statusDefaults: Readonly<
     title: 'Access denied',
     message: 'You do not have permission to perform this action.',
   },
-  404: { category: 'not-found', title: 'Not found', message: 'The requested resource was not found.' },
+  404: {
+    category: 'not-found',
+    title: 'Not found',
+    message: 'The requested resource was not found.',
+  },
   409: {
     category: 'conflict',
     title: 'Conflict',
@@ -84,6 +91,7 @@ function readProblemDetails(value: unknown): ProblemDetails | undefined {
     status: typeof value['status'] === 'number' ? value['status'] : undefined,
     detail: readString(value['detail']),
     instance: readString(value['instance']),
+    code: readString(value['code']),
   };
 
   return Object.values(problemDetails).some((item) => item !== undefined)

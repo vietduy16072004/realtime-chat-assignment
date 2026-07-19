@@ -23,5 +23,8 @@ internal static class MediaSupport
         asset.Height,
         asset.CreatedAt,
         $"/api/media/images/{asset.Id}/content",
-        asset.AttachedAt.HasValue);
+        asset.AttachedAt.HasValue)
+    {
+        MediaOrigin = asset.Origin.ToString(),
+    };
 }

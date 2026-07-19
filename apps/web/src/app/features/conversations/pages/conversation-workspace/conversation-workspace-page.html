@@ -7,7 +7,9 @@
     <div>
       <p class="workspace__eyebrow">Authenticated workspace</p>
       <h1 id="workspace-title">Realtime conversations</h1>
-      <p>Signed in as <strong>{{ auth.currentUser()?.username }}</strong></p>
+      <p>
+        Signed in as <strong>{{ auth.currentUser()?.username }}</strong>
+      </p>
     </div>
     <button type="button" (click)="logout()" [disabled]="auth.isBusy() || logoutInFlight()">
       {{ auth.isBusy() || logoutInFlight() ? 'Signing out…' : 'Sign out' }}
@@ -112,6 +114,7 @@
           (imageSelected)="selectImage($event)"
           (imageRemoved)="removeSelectedImage()"
           (imageSubmitted)="sendImageMessage($event)"
+          (aiImageRequested)="openAiImageDialog()"
           (errorDismissed)="messageState.clearSendError()"
           (imageErrorDismissed)="messageState.clearImageError()"
           (replyCancelled)="messageState.clearReply()"
@@ -167,5 +170,14 @@
         (createGroup)="startGroupConversation($event)"
       />
     </div>
+  }
+
+  @if (aiImageDialogOpen() && messageState.activeConversationId(); as conversationId) {
+    <app-ai-image-dialog
+      [conversationId]="conversationId"
+      [replyToMessageId]="messageState.replyTarget()?.id ?? null"
+      (sent)="acceptAiImageMessage($event)"
+      (closed)="closeAiImageDialog()"
+    />
   }
 </section>

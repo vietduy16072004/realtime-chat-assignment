@@ -19,7 +19,10 @@ public sealed class MediaAsset
         int width,
         int height,
         string sha256,
-        DateTimeOffset createdAt)
+        DateTimeOffset createdAt,
+        MediaOrigin origin = MediaOrigin.UserUpload,
+        string? provider = null,
+        string? model = null)
     {
         if (id == Guid.Empty || ownerUserId == Guid.Empty)
             throw new DomainException("Media asset and owner ids are required.");
@@ -35,6 +38,11 @@ public sealed class MediaAsset
         var normalizedHash = sha256.Trim().ToLowerInvariant();
         if (normalizedHash.Length != Sha256HexLength || normalizedHash.Any(x => !Uri.IsHexDigit(x)))
             throw new DomainException("SHA-256 must be normalized hexadecimal.");
+        if (!Enum.IsDefined(origin)) throw new DomainException("Media origin is invalid.");
+        var normalizedProvider = NormalizeAuditValue(provider, "provider");
+        var normalizedModel = NormalizeAuditValue(model, "model");
+        if (origin == MediaOrigin.UserUpload && (normalizedProvider is not null || normalizedModel is not null))
+            throw new DomainException("Uploaded media cannot contain AI provider metadata.");
 
         Id = id;
         OwnerUserId = ownerUserId;
@@ -46,6 +54,9 @@ public sealed class MediaAsset
         Height = height;
         Sha256 = normalizedHash;
         CreatedAt = createdAt.ToUniversalTime();
+        Origin = origin;
+        Provider = normalizedProvider;
+        Model = normalizedModel;
     }
 
     public Guid Id { get; private set; }
@@ -60,6 +71,9 @@ public sealed class MediaAsset
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? AttachedAt { get; private set; }
     public DateTimeOffset? DeletedAt { get; private set; }
+    public MediaOrigin Origin { get; private set; }
+    public string? Provider { get; private set; }
+    public string? Model { get; private set; }
 
     public void Attach(DateTimeOffset attachedAt)
     {
@@ -82,5 +96,13 @@ public sealed class MediaAsset
         var sanitized = new string(name.Select(x => char.IsControl(x) || Path.GetInvalidFileNameChars().Contains(x) ? '_' : x).ToArray());
         if (string.IsNullOrWhiteSpace(sanitized)) sanitized = "image";
         return sanitized.Length <= MaxFileNameLength ? sanitized : sanitized[..MaxFileNameLength];
+    }
+
+    private static string? NormalizeAuditValue(string? value, string name)
+    {
+        var normalized = value?.Trim();
+        if (string.IsNullOrEmpty(normalized)) return null;
+        if (normalized.Length > 100) throw new DomainException($"AI {name} cannot exceed 100 characters.");
+        return normalized;
     }
 }

@@ -6,6 +6,57 @@ enum ConversationRole { owner, member }
 
 enum MessageType { text, image, system, unknown }
 
+enum AiImageConnectionStatus {
+  disabled,
+  notConfigured,
+  connected,
+  invalidCredential,
+  rateLimited,
+  providerUnavailable,
+}
+
+enum AiImageModelStatus { unknown, available, unavailable }
+
+enum AiImageGenerationStatus {
+  notVerified,
+  available,
+  quotaUnavailable,
+  verificationRequired,
+  rateLimited,
+  providerUnavailable,
+}
+
+final class AiImageStatus {
+  const AiImageStatus({
+    required this.enabled,
+    required this.configured,
+    required this.provider,
+    required this.configuredModel,
+    required this.connectionStatus,
+    required this.modelStatus,
+    required this.generationStatus,
+  });
+
+  final bool enabled;
+  final bool configured;
+  final String provider;
+  final String configuredModel;
+  final AiImageConnectionStatus connectionStatus;
+  final AiImageModelStatus modelStatus;
+  final AiImageGenerationStatus generationStatus;
+
+  AiImageStatus copyWith({AiImageGenerationStatus? generationStatus}) =>
+      AiImageStatus(
+        enabled: enabled,
+        configured: configured,
+        provider: provider,
+        configuredModel: configuredModel,
+        connectionStatus: connectionStatus,
+        modelStatus: modelStatus,
+        generationStatus: generationStatus ?? this.generationStatus,
+      );
+}
+
 final class UserSearchResult {
   const UserSearchResult({
     required this.id,
@@ -181,6 +232,8 @@ final class MessageMedia {
     required this.width,
     required this.height,
     required this.contentUrl,
+    this.mediaOrigin = 'UserUpload',
+    this.isAiGenerated = false,
   });
   final String id;
   final String originalFileName;
@@ -189,6 +242,8 @@ final class MessageMedia {
   final int width;
   final int height;
   final String contentUrl;
+  final String mediaOrigin;
+  final bool isAiGenerated;
 }
 
 final class ChatMessage {
@@ -254,6 +309,8 @@ final class MediaAsset {
     required this.createdAt,
     required this.contentUrl,
     required this.isAttached,
+    this.mediaOrigin = 'UserUpload',
+    this.isAiGenerated = false,
   });
   final String id;
   final String originalFileName;
@@ -264,6 +321,8 @@ final class MediaAsset {
   final DateTime createdAt;
   final String contentUrl;
   final bool isAttached;
+  final String mediaOrigin;
+  final bool isAiGenerated;
 }
 
 final class SelectedImage {

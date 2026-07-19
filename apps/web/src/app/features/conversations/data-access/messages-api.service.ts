@@ -4,22 +4,22 @@ import { Observable, throwError } from 'rxjs';
 
 import { ApiUrlBuilder } from '../../../core/http/api-url-builder';
 import { normalizeConversationId } from '../models/conversation-id';
-import {
-  acceptedImageMimeTypes,
-  maximumImageUploadBytes,
-} from '../models/image-file-validation';
+import { acceptedImageMimeTypes, maximumImageUploadBytes } from '../models/image-file-validation';
 import {
   ConversationMessage,
+  AiImageStatusResponse,
   EditTextMessageRequest,
   MediaAssetResponse,
   MessagePage,
   SendImageMessageRequest,
   SendTextMessageRequest,
+  GenerateAiImageRequest,
 } from '../models/message.models';
 
 export const defaultMessagePageSize = 50;
 export const maximumMessagePageSize = 100;
 export const maximumTextMessageLength = 4_000;
+export const maximumAiImagePromptLength = 1_000;
 
 @Injectable({ providedIn: 'root' })
 export class MessagesApi {
@@ -111,6 +111,21 @@ export class MessagesApi {
     return this.http.post<MediaAssetResponse>(this.urls.build('/media/images'), form);
   }
 
+  generateAiImage(prompt: string): Observable<MediaAssetResponse> {
+    const normalizedPrompt = prompt.trim();
+    if (!normalizedPrompt || normalizedPrompt.length > maximumAiImagePromptLength) {
+      return invalidRequest(
+        `AI image prompts must contain 1-${maximumAiImagePromptLength} characters.`,
+      );
+    }
+    const request: GenerateAiImageRequest = { prompt: normalizedPrompt };
+    return this.http.post<MediaAssetResponse>(this.urls.build('/ai-images/generations'), request);
+  }
+
+  getAiImageStatus(): Observable<AiImageStatusResponse> {
+    return this.http.get<AiImageStatusResponse>(this.urls.build('/ai-images/status'));
+  }
+
   sendImageMessage(
     conversationId: string,
     clientMessageId: string,
@@ -162,10 +177,9 @@ export class MessagesApi {
       return invalidRequest('A valid media asset id is required.');
     }
 
-    return this.http.get(
-      this.urls.build(`/media/images/${normalizedMediaAssetId}/content`),
-      { responseType: 'blob' },
-    );
+    return this.http.get(this.urls.build(`/media/images/${normalizedMediaAssetId}/content`), {
+      responseType: 'blob',
+    });
   }
 
   editTextMessage(
@@ -188,9 +202,7 @@ export class MessagesApi {
 
     const request: EditTextMessageRequest = { text: normalizedText };
     return this.http.patch<ConversationMessage>(
-      this.urls.build(
-        `/conversations/${normalizedConversationId}/messages/${normalizedMessageId}`,
-      ),
+      this.urls.build(`/conversations/${normalizedConversationId}/messages/${normalizedMessageId}`),
       request,
     );
   }
@@ -206,9 +218,7 @@ export class MessagesApi {
     }
 
     return this.http.delete<void>(
-      this.urls.build(
-        `/conversations/${normalizedConversationId}/messages/${normalizedMessageId}`,
-      ),
+      this.urls.build(`/conversations/${normalizedConversationId}/messages/${normalizedMessageId}`),
     );
   }
 
@@ -218,9 +228,7 @@ export class MessagesApi {
       return invalidRequest('A valid media asset id is required.');
     }
 
-    return this.http.delete<void>(
-      this.urls.build(`/media/images/${normalizedMediaAssetId}`),
-    );
+    return this.http.delete<void>(this.urls.build(`/media/images/${normalizedMediaAssetId}`));
   }
 
   markMessageDelivered(conversationId: string, messageId: string): Observable<void> {

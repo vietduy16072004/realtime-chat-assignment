@@ -123,6 +123,7 @@ final class FakeChatRepository implements ChatRepository {
   ];
   Object? sendTextError;
   Object? sendImageError;
+  Object? generateAiError;
   Object? renameError;
   Object? addMemberError;
   Object? editError;
@@ -134,6 +135,18 @@ final class FakeChatRepository implements ChatRepository {
   int messageCalls = 0;
   int readCalls = 0;
   int cleanupCalls = 0;
+  int aiGenerationCalls = 0;
+  int aiStatusCalls = 0;
+  AiImageStatus aiStatus = const AiImageStatus(
+    enabled: true,
+    configured: true,
+    provider: 'OpenAI',
+    configuredModel: 'gpt-image-2',
+    connectionStatus: AiImageConnectionStatus.connected,
+    modelStatus: AiImageModelStatus.available,
+    generationStatus: AiImageGenerationStatus.notVerified,
+  );
+  Future<AiImageStatus>? aiStatusFuture;
   final List<String> commands = [];
 
   @override
@@ -339,6 +352,34 @@ final class FakeChatRepository implements ChatRepository {
     contentUrl: '/api/media/images/$mediaId/content',
     isAttached: false,
   );
+  @override
+  Future<MediaAsset> generateAiImage(String prompt) async {
+    if (generateAiError case final error?) throw error;
+    aiGenerationCalls++;
+    final generatedId = aiGenerationCalls == 1
+        ? mediaId
+        : '88888888-8888-4888-8888-888888888888';
+    return MediaAsset(
+      id: generatedId,
+      originalFileName: 'ai-generated.png',
+      contentType: 'image/png',
+      sizeBytes: 8,
+      width: 1,
+      height: 1,
+      createdAt: createdAt,
+      contentUrl: '/api/media/images/$mediaId/content',
+      isAttached: false,
+      mediaOrigin: 'AiGenerated',
+      isAiGenerated: true,
+    );
+  }
+
+  @override
+  Future<AiImageStatus> getAiImageStatus() async {
+    aiStatusCalls++;
+    return aiStatusFuture == null ? aiStatus : await aiStatusFuture!;
+  }
+
   @override
   Future<Uint8List> loadImage(String id) async =>
       Uint8List.fromList(const [1, 2, 3]);

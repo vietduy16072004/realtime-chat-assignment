@@ -43,6 +43,8 @@ abstract interface class ChatRepository {
   Future<void> markDelivered(String conversationId, String messageId);
   Future<void> markRead(String conversationId, String messageId);
   Future<MediaAsset> uploadImage(SelectedImage image);
+  Future<MediaAsset> generateAiImage(String prompt);
+  Future<AiImageStatus> getAiImageStatus();
   Future<Uint8List> loadImage(String mediaAssetId);
   Future<void> deleteUnattachedImage(String mediaAssetId);
 }

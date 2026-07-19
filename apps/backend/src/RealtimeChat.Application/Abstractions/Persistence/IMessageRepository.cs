@@ -1,4 +1,5 @@
 using RealtimeChat.Domain.Chat;
+using RealtimeChat.Domain.Media;
 
 namespace RealtimeChat.Application.Abstractions.Persistence;
 
@@ -20,7 +21,8 @@ public sealed record MessageMediaReadModel(
     string ContentType,
     long SizeBytes,
     int Width,
-    int Height);
+    int Height,
+    MediaOrigin Origin = MediaOrigin.UserUpload);
 
 public sealed record MessageReadModel(
     Guid Id,

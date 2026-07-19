@@ -37,6 +37,7 @@ import {
 } from '../../ui/group-conversation-composer/group-conversation-composer';
 import { MessageTimeline } from '../../ui/message-timeline/message-timeline';
 import { TextMessageComposer } from '../../ui/text-message-composer/text-message-composer';
+import { AiImageDialog } from '../../ui/ai-image-dialog/ai-image-dialog';
 
 type ConversationComposerMode = 'none' | 'direct' | 'group';
 
@@ -49,6 +50,7 @@ type ConversationComposerMode = 'none' | 'direct' | 'group';
     GroupConversationComposer,
     MessageTimeline,
     TextMessageComposer,
+    AiImageDialog,
   ],
   templateUrl: './conversation-workspace-page.html',
   styleUrl: './conversation-workspace-page.scss',
@@ -71,6 +73,7 @@ export class ConversationWorkspacePage implements OnInit {
   readonly directChatSearchOpen = computed(() => this.composerMode() === 'direct');
   readonly groupConversationComposerOpen = computed(() => this.composerMode() === 'group');
   readonly logoutInFlight = signal(false);
+  readonly aiImageDialogOpen = signal(false);
 
   ngOnInit(): void {
     this.route.paramMap
@@ -87,6 +90,7 @@ export class ConversationWorkspacePage implements OnInit {
         this.messageState.setActiveConversationId(conversationId);
         this.messageDraft.set('');
         this.messageState.clearSendError();
+        this.aiImageDialogOpen.set(false);
       });
     this.conversationState.loadConversations();
 
@@ -268,13 +272,17 @@ export class ConversationWorkspacePage implements OnInit {
   }
 
   async saveMessageEdit(): Promise<void> {
-    try { await this.messageState.saveEdit(); } catch (error: unknown) {
+    try {
+      await this.messageState.saveEdit();
+    } catch (error: unknown) {
       if (error instanceof MessageOperationCancelledError) return;
     }
   }
 
   async confirmMessageDelete(): Promise<void> {
-    try { await this.messageState.confirmDelete(); } catch (error: unknown) {
+    try {
+      await this.messageState.confirmDelete();
+    } catch (error: unknown) {
       if (error instanceof MessageOperationCancelledError) return;
     }
   }
@@ -301,6 +309,19 @@ export class ConversationWorkspacePage implements OnInit {
       }
       // Safe upload and send failures are exposed by the messaging facade.
     }
+  }
+
+  openAiImageDialog(): void {
+    if (this.messageState.activeConversationId()) this.aiImageDialogOpen.set(true);
+  }
+
+  closeAiImageDialog(): void {
+    this.aiImageDialogOpen.set(false);
+  }
+
+  acceptAiImageMessage(message: ConversationMessage): void {
+    this.messageState.acceptSentImage(message);
+    this.aiImageDialogOpen.set(false);
   }
 
   async logout(): Promise<void> {

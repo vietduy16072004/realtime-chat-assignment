@@ -120,6 +120,7 @@ public sealed class MessageRepository(RealtimeChatDbContext dbContext) : IMessag
                     media.ContentType,
                     media.SizeBytes,
                     media.Width,
-                    media.Height),
+                    media.Height,
+                    media.Origin),
         };
 }

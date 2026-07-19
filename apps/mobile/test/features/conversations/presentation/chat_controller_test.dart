@@ -445,4 +445,50 @@ void main() {
     expect(controller.selectedConversation, isNull);
     expect(controller.pendingDelete, isNull);
   });
+
+  test(
+    'AI generation preserves previews on failure and cleans replacements in order',
+    () async {
+      await controller.initialize(userId);
+      await controller.selectConversation(conversationId);
+      expect(await controller.generateAiImage(' friendly robot '), isTrue);
+      final firstId = controller.generatedAiImage?.id;
+      expect(controller.generatedAiImageBytes, isNotEmpty);
+      expect(repository.cleanupCalls, 0);
+
+      repository.generateAiError = const ApiFailure(
+        message: 'Safe generation error',
+        statusCode: 503,
+      );
+      expect(await controller.generateAiImage('replacement'), isFalse);
+      expect(controller.generatedAiImage?.id, firstId);
+      expect(controller.aiErrorMessage, 'Safe generation error');
+      expect(repository.cleanupCalls, 0);
+
+      repository.generateAiError = null;
+      expect(await controller.generateAiImage('replacement'), isTrue);
+      expect(controller.generatedAiImage?.id, isNot(firstId));
+      expect(repository.cleanupCalls, 1);
+    },
+  );
+
+  test(
+    'AI send failure preserves preview and cancel cleans unattached media',
+    () async {
+      await controller.initialize(userId);
+      await controller.selectConversation(conversationId);
+      await controller.generateAiImage('robot');
+      repository.sendImageError = const ApiFailure(
+        message: 'Send unavailable',
+        statusCode: 503,
+      );
+      expect(await controller.sendGeneratedAiImage(), isFalse);
+      expect(controller.generatedAiImage, isNotNull);
+      expect(controller.generatedAiImageBytes, isNotEmpty);
+
+      await controller.cancelAiGeneration();
+      expect(controller.generatedAiImage, isNull);
+      expect(repository.cleanupCalls, 1);
+    },
+  );
 }
