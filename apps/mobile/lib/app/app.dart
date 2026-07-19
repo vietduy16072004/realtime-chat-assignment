@@ -1,38 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:realtime_chat_mobile/app/providers.dart';
+import 'package:realtime_chat_mobile/core/theme/app_theme.dart';
 
-class RealtimeChatApp extends StatelessWidget {
+class RealtimeChatApp extends ConsumerWidget {
   const RealtimeChatApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final router = ref.watch(appRouterProvider);
+    return MaterialApp.router(
       debugShowCheckedModeBanner: false,
       title: 'Realtime Chat',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-        useMaterial3: true,
-      ),
-      home: const _EnvironmentReadyPage(),
-    );
-  }
-}
-
-class _EnvironmentReadyPage extends StatelessWidget {
-  const _EnvironmentReadyPage();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Realtime Chat', style: TextStyle(fontSize: 28)),
-            SizedBox(height: 8),
-            Text('Environment ready'),
-          ],
-        ),
-      ),
+      theme: AppTheme.light(),
+      routerConfig: router,
     );
   }
 }
