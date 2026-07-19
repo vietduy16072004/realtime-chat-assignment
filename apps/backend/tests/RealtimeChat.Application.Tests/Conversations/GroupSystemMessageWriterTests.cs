@@ -1,5 +1,6 @@
 using RealtimeChat.Application.Abstractions.Persistence;
 using RealtimeChat.Application.Features.Conversations.GroupSystemMessages;
+using RealtimeChat.Application.Features.Conversations.UpdateGroupTitle;
 using RealtimeChat.Application.Tests.Authentication;
 using RealtimeChat.Domain.Chat;
 
@@ -8,7 +9,7 @@ namespace RealtimeChat.Application.Tests.Conversations;
 public sealed class GroupSystemMessageWriterTests
 {
     [Fact]
-    public async Task WritesPersistentSystemMessagesForEveryGroupMembershipChange()
+    public async Task WritesPersistentSystemMessagesForGroupManagementChangesIncludingRename()
     {
         var actor = AuthenticationTestData.CreateUser(
             email: "owner@example.test", username: "group-owner");
@@ -42,6 +43,12 @@ public sealed class GroupSystemMessageWriterTests
             CancellationToken.None);
         await writer.WriteAsync(
             conversation.Id, target.Id, GroupSystemMessageKind.MemberLeft, null, CancellationToken.None);
+        await new UpdateGroupTitleHandler(
+            new FakeCurrentUser(true, actor.Id),
+            conversations,
+            new FakeUnitOfWork(),
+            systemMessages: writer)
+            .HandleAsync(conversation.Id, " Launch team ", CancellationToken.None);
 
         Assert.Equal(
             [
@@ -49,6 +56,7 @@ public sealed class GroupSystemMessageWriterTests
                 "group-owner removed group-member from the group.",
                 "group-owner transferred group ownership to group-member.",
                 "group-member left the group.",
+                "group-owner renamed the group to Launch team.",
             ],
             messages.Messages.Select(message => message.Text));
         Assert.All(messages.Messages, message =>
@@ -59,6 +67,7 @@ public sealed class GroupSystemMessageWriterTests
             Assert.NotEqual(Guid.Empty, message.ClientMessageId);
         });
         Assert.NotNull(conversation.LastMessageAt);
+        Assert.Equal("Launch team", conversation.Title);
     }
 
     private sealed class RecordingMessageRepository : IMessageRepository

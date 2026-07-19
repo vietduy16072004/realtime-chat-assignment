@@ -132,6 +132,17 @@ export class MessageTimeline implements AfterViewChecked {
     this.editDraftChanged.emit((event.target as HTMLTextAreaElement).value);
   }
 
+  onEditKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) {
+      return;
+    }
+
+    event.preventDefault();
+    if (!this.editLoading && this.editDraft.trim()) {
+      this.editSubmitted.emit();
+    }
+  }
+
   timestampLabel(value: string): string {
     const date = new Date(value);
     return Number.isNaN(date.getTime())

@@ -10,6 +10,7 @@ public enum GroupSystemMessageKind
     MemberRemoved,
     OwnershipTransferred,
     MemberLeft,
+    GroupRenamed,
 }
 
 public sealed class GroupSystemMessageWriter(
@@ -22,7 +23,8 @@ public sealed class GroupSystemMessageWriter(
         Guid actorUserId,
         GroupSystemMessageKind kind,
         Guid? targetUserId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? newTitle = null)
     {
         var conversation = await conversations.GetTrackedAsync(conversationId, cancellationToken)
             ?? throw new NotFoundException("Conversation was not found.");
@@ -41,6 +43,8 @@ public sealed class GroupSystemMessageWriter(
             GroupSystemMessageKind.OwnershipTransferred =>
                 $"{actor.Username} transferred group ownership to {target!.Username}.",
             GroupSystemMessageKind.MemberLeft => $"{actor.Username} left the group.",
+            GroupSystemMessageKind.GroupRenamed when !string.IsNullOrWhiteSpace(newTitle) =>
+                $"{actor.Username} renamed the group to {newTitle}.",
             _ => throw new InvalidOperationException("The group system-message kind is invalid."),
         };
         var now = DateTimeOffset.UtcNow;
