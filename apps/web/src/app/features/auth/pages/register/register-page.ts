@@ -27,6 +27,8 @@ export class RegisterPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly auth = inject(AuthFacade);
+  passwordVisible = false;
+  confirmPasswordVisible = false;
 
   readonly form = this.formBuilder.group(
     {
@@ -39,7 +41,17 @@ export class RegisterPage {
   );
 
   constructor() {
-    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.auth.clearOperationError());
+    this.form.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.auth.clearOperationError());
+  }
+
+  togglePasswordVisibility(): void {
+    this.passwordVisible = !this.passwordVisible;
+  }
+
+  toggleConfirmPasswordVisibility(): void {
+    this.confirmPasswordVisible = !this.confirmPasswordVisible;
   }
 
   async submit(): Promise<void> {
@@ -57,6 +69,8 @@ export class RegisterPage {
     if (success) {
       this.form.controls.password.reset();
       this.form.controls.confirmPassword.reset();
+      this.passwordVisible = false;
+      this.confirmPasswordVisible = false;
       await this.router.navigateByUrl(
         safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')),
       );

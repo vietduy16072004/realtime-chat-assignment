@@ -46,7 +46,28 @@ describe('LoginPage', () => {
     expect(element.querySelector('label[for="login"]')).toBeTruthy();
     expect(element.querySelector('label[for="password"]')).toBeTruthy();
     expect(element.querySelector<HTMLInputElement>('#login')?.autocomplete).toBe('username');
-    expect(element.querySelector<HTMLInputElement>('#password')?.autocomplete).toBe('current-password');
+    expect(element.querySelector<HTMLInputElement>('#password')?.autocomplete).toBe(
+      'current-password',
+    );
+  });
+
+  it('toggles password visibility with an accessible icon button', () => {
+    const element = fixture.nativeElement as HTMLElement;
+    const password = element.querySelector<HTMLInputElement>('#password');
+    const show = element.querySelector<HTMLButtonElement>('[aria-label="Show password"]');
+
+    expect(password?.type).toBe('password');
+    expect(show?.type).toBe('button');
+    expect(show?.getAttribute('aria-pressed')).toBe('false');
+    show?.click();
+    fixture.detectChanges();
+
+    expect(password?.type).toBe('text');
+    const hide = element.querySelector<HTMLButtonElement>('[aria-label="Hide password"]');
+    expect(hide?.getAttribute('aria-pressed')).toBe('true');
+    hide?.click();
+    fixture.detectChanges();
+    expect(password?.type).toBe('password');
   });
 
   it('associates validation messages with both login controls', () => {
@@ -55,7 +76,9 @@ describe('LoginPage', () => {
     const element = fixture.nativeElement as HTMLElement;
 
     expect(element.querySelector('#login')?.getAttribute('aria-describedby')).toBe('login-error');
-    expect(element.querySelector('#login-error')?.textContent).toContain('email address or username');
+    expect(element.querySelector('#login-error')?.textContent).toContain(
+      'email address or username',
+    );
     expect(element.querySelector('#password')?.getAttribute('aria-describedby')).toBe(
       'login-password-error',
     );
@@ -135,10 +158,12 @@ describe('LoginPage', () => {
     login.mockResolvedValue(true);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     fixture.componentInstance.form.setValue({ login: 'user', password: 'Password1' });
+    fixture.componentInstance.passwordVisible = true;
 
     await fixture.componentInstance.submit();
 
     expect(fixture.componentInstance.form.controls.password.value).toBe('');
+    expect(fixture.componentInstance.passwordVisible).toBe(false);
     expect(navigate).toHaveBeenCalledWith('/app');
   });
 });
