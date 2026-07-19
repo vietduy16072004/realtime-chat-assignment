@@ -48,6 +48,7 @@ export class ConversationSelection implements OnChanges {
   private informationButton?: ElementRef<HTMLButtonElement>;
   @ViewChild('informationClose')
   private informationClose?: ElementRef<HTMLButtonElement>;
+  @ViewChild('renameButton') private renameButton?: ElementRef<HTMLButtonElement>;
   @ViewChild('renameInput') private renameInput?: ElementRef<HTMLInputElement>;
 
   @Input() selectedConversationId: string | null = null;
@@ -96,6 +97,7 @@ export class ConversationSelection implements OnChanges {
   ngOnChanges(changes: SimpleChanges): void {
     const selectedIdChange = changes['selectedConversationId'];
     if (selectedIdChange && !selectedIdChange.firstChange) {
+      this.closeRename(true, false);
       this.closeInformation(false);
     }
     if (changes['conversation'] && !this.canAddMembers()) {
@@ -124,7 +126,7 @@ export class ConversationSelection implements OnChanges {
     this.informationOpen.set(false);
     this.closeAddMemberSearch();
     this.closeConfirmation(false);
-    this.closeRename();
+    this.closeRename(true);
     if (restoreFocus) {
       queueMicrotask(() => this.informationButton?.nativeElement.focus());
     }
@@ -132,6 +134,10 @@ export class ConversationSelection implements OnChanges {
 
   @HostListener('document:keydown.escape')
   closeInformationOnEscape(): void {
+    if (this.renamingOpen()) {
+      this.closeRename();
+      return;
+    }
     if (this.confirmation()) {
       return;
     }
@@ -180,10 +186,11 @@ export class ConversationSelection implements OnChanges {
     queueMicrotask(() => this.renameInput?.nativeElement.focus());
   }
 
-  closeRename(): void {
-    if (this.renameGroupLoading) return;
+  closeRename(force = false, restoreFocus = true): void {
+    if (this.renameGroupLoading && !force) return;
     this.renamingOpen.set(false);
     this.renameDraft.set('');
+    if (restoreFocus) queueMicrotask(() => this.renameButton?.nativeElement.focus());
   }
 
   submitRename(event: Event): void {
@@ -201,6 +208,7 @@ export class ConversationSelection implements OnChanges {
   completeRename(): void {
     this.renamingOpen.set(false);
     this.renameDraft.set('');
+    queueMicrotask(() => this.renameButton?.nativeElement.focus());
   }
 
   presenceLabel(member: ConversationMember): string {

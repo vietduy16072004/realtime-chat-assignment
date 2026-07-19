@@ -334,18 +334,42 @@ describe('ConversationSelection', () => {
     });
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    element.querySelector<HTMLButtonElement>('.selection__information-button')!.click();
+    element.querySelector<HTMLButtonElement>('[aria-label="Rename group"]')!.click();
     fixture.detectChanges();
-    Array.from(element.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent?.trim() === 'Rename group')?.click();
-    fixture.detectChanges();
+    expect(element.querySelector('[aria-label="Rename group"]')).toBeNull();
+    expect(element.querySelector('[aria-label="Cancel group rename"]')).toBeTruthy();
+    expect(element.querySelector('[aria-label="Save group name"]')).toBeTruthy();
     const input = element.querySelector<HTMLInputElement>('#group-title-rename')!;
     input.value = '  Renamed team  ';
     input.dispatchEvent(new Event('input'));
-    element.querySelector<HTMLFormElement>('.selection__rename')!.requestSubmit();
+    element.querySelector<HTMLFormElement>('.selection__inline-rename')!.requestSubmit();
     expect(renamed).toHaveBeenCalledExactlyOnceWith('Renamed team');
+    fixture.componentInstance.completeRename();
+    element.querySelector<HTMLButtonElement>('.selection__information-button')!.click();
+    fixture.detectChanges();
     expect(element.textContent).toContain('Online');
     expect(element.textContent).toContain('Presence unknown');
+  });
+
+  it('clears local rename mode when route-owned selection changes during a pending rename', async () => {
+    await TestBed.configureTestingModule({ imports: [ConversationSelection] }).compileComponents();
+    const fixture = TestBed.createComponent(ConversationSelection);
+    fixture.componentRef.setInput('selectedConversationId', groupConversation.id);
+    fixture.componentRef.setInput('conversation', groupConversation);
+    fixture.componentRef.setInput('currentUserId', ownerId);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    element.querySelector<HTMLButtonElement>('[aria-label="Rename group"]')!.click();
+    fixture.componentRef.setInput('renameGroupLoading', true);
+    fixture.detectChanges();
+
+    fixture.componentRef.setInput('selectedConversationId', conversation.id);
+    fixture.componentRef.setInput('conversation', conversation);
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.informationOpen()).toBe(false);
+    expect(fixture.componentInstance.renamingOpen()).toBe(false);
+    expect(fixture.componentInstance.renameDraft()).toBe('');
   });
 
   it('does not expose group membership mutation to a non-owner', async () => {
