@@ -16,7 +16,12 @@ public sealed record IntegrationConversationSummaryResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset? LastMessageAt,
     IReadOnlyList<IntegrationMemberResponse> ActiveMembers,
-    int MemberCount);
+    int MemberCount)
+{
+    public string? LastMessagePreview { get; init; }
+    public string? LastMessageType { get; init; }
+    public bool LastMessageIsAiGenerated { get; init; }
+}
 
 public sealed record IntegrationConversationDetailResponse(
     Guid Id,
@@ -59,6 +64,15 @@ public sealed record IntegrationMessagePageResponse(
     bool HasMore);
 
 public sealed record IntegrationJoinGroupRequest(Guid ActorUserId);
+
+public sealed record IntegrationJoinGroupResponse(
+    Guid ConversationId,
+    string ConversationTitle,
+    Guid BotUserId,
+    string BotDisplayName,
+    string MembershipStatus,
+    DateTimeOffset? JoinedAt,
+    string Message);
 
 public sealed record IntegrationSendMessageRequest(
     Guid ActorUserId,

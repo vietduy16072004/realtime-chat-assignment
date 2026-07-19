@@ -15,7 +15,10 @@ public sealed class IntegrationReadHandlerTests
         var id = Guid.NewGuid();
         var item = new IntegrationConversationReadModel(
             id, ConversationType.Group, "Team", DateTimeOffset.UtcNow.AddDays(-1),
-            DateTimeOffset.UtcNow, []);
+            DateTimeOffset.UtcNow, [])
+        {
+            LastMessage = new(MessageType.Image, "caption", false, true),
+        };
         var repository = new FakeIntegrationRepository
         {
             ConversationPage = new([item], true),
@@ -23,19 +26,24 @@ public sealed class IntegrationReadHandlerTests
         var handler = new ListIntegrationConversationsHandler(repository);
         var since = DateTimeOffset.UtcNow.AddHours(-24);
 
-        var first = await handler.HandleAsync(null, 100, since, CancellationToken.None);
+        var first = await handler.HandleAsync(null, 100, since, "Group", CancellationToken.None);
         Assert.True(first.HasMore);
         Assert.NotNull(first.NextCursor);
         Assert.Equal(since, repository.ReceivedUpdatedSince);
+        Assert.Equal(ConversationType.Group, repository.ReceivedConversationType);
+        Assert.Equal("Photo", first.Items.Single().LastMessagePreview);
+        Assert.True(first.Items.Single().LastMessageIsAiGenerated);
 
-        await handler.HandleAsync(first.NextCursor, 100, since, CancellationToken.None);
+        await handler.HandleAsync(first.NextCursor, 100, since, null, CancellationToken.None);
         Assert.Equal(id, repository.ReceivedConversationCursor?.Id);
         var explicitNonUtc = new DateTimeOffset(
             2026, 7, 16, 12, 0, 0, TimeSpan.FromHours(7));
         await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(
-            null, 100, explicitNonUtc, CancellationToken.None));
+            null, 100, explicitNonUtc, null, CancellationToken.None));
         await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(
-            null, 201, null, CancellationToken.None));
+            null, 201, null, null, CancellationToken.None));
+        await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(
+            null, 100, null, "Channel", CancellationToken.None));
     }
 
     [Fact]

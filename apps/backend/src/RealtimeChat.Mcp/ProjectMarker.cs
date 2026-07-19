@@ -1,3 +1,3 @@
 namespace RealtimeChat.Mcp;
 
-public static class ProjectMarker;
+public sealed class ProjectMarker;
