@@ -10,9 +10,12 @@ public sealed class IntegrationRepository(RealtimeChatDbContext dbContext) : IIn
         IntegrationConversationCursor? cursor,
         int limit,
         DateTimeOffset? updatedSince,
+        ConversationType? conversationType,
         CancellationToken cancellationToken)
     {
         var query = dbContext.Conversations.AsNoTracking().AsQueryable();
+        if (conversationType.HasValue)
+            query = query.Where(x => x.Type == conversationType.Value);
         if (updatedSince.HasValue)
             query = query.Where(x => (x.LastMessageAt ?? x.CreatedAt) >= updatedSince.Value);
         if (cursor is not null)
@@ -41,16 +44,54 @@ public sealed class IntegrationRepository(RealtimeChatDbContext dbContext) : IIn
             .ThenByDescending(x => x.CreatedAt)
             .ThenBy(x => x.Id)
             .Take(limit + 1)
-            .Select(x => new { x.Id, x.Type, x.Title, x.CreatedAt, x.LastMessageAt })
+            .Select(x => new
+            {
+                x.Id,
+                x.Type,
+                x.Title,
+                x.CreatedAt,
+                x.LastMessageAt,
+                LastMessage = dbContext.Messages.AsNoTracking()
+                    .Where(message => message.ConversationId == x.Id)
+                    .OrderByDescending(message => message.CreatedAt)
+                    .ThenByDescending(message => message.Id)
+                    .Select(message => new
+                    {
+                        message.Type,
+                        message.Text,
+                        message.DeletedAt,
+                        IsAiGenerated = message.DeletedAt == null
+                            && dbContext.MediaAssets.AsNoTracking().Any(media =>
+                                message.MediaAssetId != null
+                                && media.Id == message.MediaAssetId
+                                && media.DeletedAt == null
+                                && media.Origin == RealtimeChat.Domain.Media.MediaOrigin.AiGenerated),
+                    })
+                    .FirstOrDefault(),
+            })
             .ToListAsync(cancellationToken);
         var hasMore = conversations.Count > limit;
         var selected = conversations.Take(limit).ToArray();
-        var members = await GetMembersAsync(selected.Select(x => x.Id).ToArray(), cancellationToken);
+        var selectedIds = selected.Select(x => x.Id).ToArray();
+        var members = await GetMembersAsync(selectedIds, cancellationToken);
         return new(
-            selected.Select(x => new IntegrationConversationReadModel(
-                x.Id, x.Type, x.Title, x.CreatedAt, x.LastMessageAt,
-                members.Where(member => member.ConversationId == x.Id)
-                    .Select(member => member.Member).ToArray())).ToArray(),
+            selected.Select(x =>
+            {
+                var last = x.LastMessage;
+                return new IntegrationConversationReadModel(
+                    x.Id, x.Type, x.Title, x.CreatedAt, x.LastMessageAt,
+                    members.Where(member => member.ConversationId == x.Id)
+                        .Select(member => member.Member).ToArray())
+                {
+                    LastMessage = last is null
+                        ? null
+                        : new(
+                            last.Type,
+                            last.DeletedAt.HasValue ? null : last.Text,
+                            last.DeletedAt.HasValue,
+                            last.IsAiGenerated),
+                };
+            }).ToArray(),
             hasMore);
     }
 

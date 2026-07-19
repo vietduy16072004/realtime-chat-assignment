@@ -1,12 +1,14 @@
 # Realtime Chat
 
-Realtime Chat is a cross-platform messaging system built as a Clean Architecture modular monolith. The ASP.NET Core backend provides JWT authentication, direct/group conversations, text and image messages, receipts, SignalR realtime delivery, private MinIO media storage, and a privileged HTTP Integration API for future MCP/n8n automation.
+Realtime Chat is a cross-platform messaging system built as a Clean Architecture modular monolith. The ASP.NET Core backend provides JWT authentication, direct/group conversations, text and image messages, receipts, SignalR realtime delivery, private MinIO media storage, and a privileged HTTP Integration API. A separate authenticated Streamable HTTP MCP server exposes safe conversation listing/thread retrieval and configured-assistant group join tools through that Integration API.
 
 ## Architecture
 
 - PostgreSQL is the source of truth; REST commands persist before SignalR broadcasts.
 - Image metadata is stored in PostgreSQL and normalized bytes in a private MinIO bucket.
 - Angular, Flutter, MCP and n8n communicate through HTTP/SignalR APIs and never access the database directly.
+- MCP setup, tools, security boundaries, local URLs, and current ChatGPT limitations are documented
+  in `docs/mcp-chatgpt-integration.md`.
 - Controllers, hubs, components and widgets remain thin; business rules live in Application/Domain.
 
 See [architecture](docs/architecture.md), [ADR 0001](docs/adr/0001-modular-monolith-clean-architecture.md), and the official [Phase 2 → Phase 3 handoff](docs/handoffs/phase-2-to-phase-3.md).

@@ -28,11 +28,12 @@ public sealed class IntegrationController(
         [FromQuery] string? cursor,
         [FromQuery] int limit = 100,
         [FromQuery] DateTimeOffset? updatedSince = null,
+        [FromQuery] string? conversationType = null,
         CancellationToken cancellationToken = default)
     {
         _ = integrationKey;
         return Ok(await listConversations.HandleAsync(
-            cursor, limit, updatedSince, cancellationToken));
+            cursor, limit, updatedSince, conversationType, cancellationToken));
     }
 
     [HttpGet("conversations/{conversationId:guid}")]
@@ -75,7 +76,7 @@ public sealed class IntegrationController(
     }
 
     [HttpPost("conversations/{conversationId:guid}/join")]
-    public async Task<ActionResult<IntegrationConversationDetailResponse>> JoinGroup(
+    public async Task<ActionResult<IntegrationJoinGroupResponse>> JoinGroup(
         Guid conversationId,
         IntegrationJoinGroupRequest request,
         [FromHeader(Name = IntegrationAuthenticationDefaults.HeaderName)] string? integrationKey,

@@ -9,13 +9,22 @@ public sealed record IntegrationConversationCursor(
 
 public sealed record IntegrationMessageCursor(DateTimeOffset CreatedAt, Guid Id);
 
+public sealed record IntegrationLastMessageReadModel(
+    MessageType Type,
+    string? Text,
+    bool IsDeleted,
+    bool IsAiGenerated);
+
 public sealed record IntegrationConversationReadModel(
     Guid Id,
     ConversationType Type,
     string? Title,
     DateTimeOffset CreatedAt,
     DateTimeOffset? LastMessageAt,
-    IReadOnlyList<ConversationMemberReadModel> ActiveMembers);
+    IReadOnlyList<ConversationMemberReadModel> ActiveMembers)
+{
+    public IntegrationLastMessageReadModel? LastMessage { get; init; }
+}
 
 public sealed record IntegrationConversationPageReadModel(
     IReadOnlyList<IntegrationConversationReadModel> Items,
@@ -36,6 +45,7 @@ public interface IIntegrationRepository
         IntegrationConversationCursor? cursor,
         int limit,
         DateTimeOffset? updatedSince,
+        ConversationType? conversationType,
         CancellationToken cancellationToken);
 
     Task<IntegrationConversationReadModel?> GetConversationAsync(

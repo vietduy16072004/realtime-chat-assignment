@@ -42,3 +42,4 @@ key.properties
 # Local application secrets
 appsettings.Local.json
 *.secrets.json
+.local/

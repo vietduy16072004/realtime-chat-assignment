@@ -2,6 +2,8 @@ using RealtimeChat.Application.Abstractions.Persistence;
 using RealtimeChat.Application.Abstractions.Realtime;
 using RealtimeChat.Application.Common.Exceptions;
 using RealtimeChat.Application.Features.Conversations;
+using RealtimeChat.Application.Features.Conversations.GroupSystemMessages;
+using RealtimeChat.Application.Features.Messages;
 using RealtimeChat.Application.Features.Realtime;
 using RealtimeChat.Contracts.Integration;
 using RealtimeChat.Contracts.Realtime;
@@ -15,19 +17,30 @@ public sealed class IntegrationJoinGroupHandler(
     IConversationRepository conversations,
     IUnitOfWork unitOfWork,
     IRealtimeEventPublisher? realtimePublisher = null,
-    IRealtimeAudienceRepository? realtimeAudience = null)
+    IRealtimeAudienceRepository? realtimeAudience = null,
+    GroupSystemMessageWriter? systemMessages = null,
+    IMessageRepository? messages = null)
 {
-    public async Task<IntegrationConversationDetailResponse> HandleAsync(
+    public async Task<IntegrationJoinGroupResponse> HandleAsync(
         Guid conversationId, Guid actorUserId, CancellationToken cancellationToken)
     {
         if (actorUserId == Guid.Empty) throw new ValidationException("Actor user id is required.");
         var actor = await users.GetByIdAsync(actorUserId, cancellationToken)
-            ?? throw new NotFoundException("Actor user was not found.");
+            ?? throw new IntegrationOperationException(
+                "bot_user_not_found",
+                "The configured bot user was not found.",
+                IntegrationOperationFailureKind.NotFound);
         if (actor.Status != UserStatus.Active) throw new ValidationException("Actor user is not active.");
         var conversation = await conversations.GetTrackedAsync(conversationId, cancellationToken)
-            ?? throw new NotFoundException("Conversation was not found.");
+            ?? throw new IntegrationOperationException(
+                "conversation_not_found",
+                "Conversation was not found.",
+                IntegrationOperationFailureKind.NotFound);
         if (conversation.Type != ConversationType.Group)
-            throw new ValidationException("Only group conversations support integration join.");
+            throw new IntegrationOperationException(
+                "direct_conversation_cannot_be_joined",
+                "Direct conversations cannot be joined.",
+                IntegrationOperationFailureKind.InvalidArgument);
 
         var membership = await conversations.GetMembershipTrackedAsync(
             conversationId, actorUserId, cancellationToken);
@@ -45,30 +58,60 @@ public sealed class IntegrationJoinGroupHandler(
             changed = true;
         }
 
-        if (changed) await unitOfWork.SaveChangesAsync(cancellationToken);
+        Message? systemMessage = null;
+        if (changed)
+        {
+            if (systemMessages is not null)
+                systemMessage = await systemMessages.WriteAsync(
+                    conversationId,
+                    actorUserId,
+                    GroupSystemMessageKind.MemberJoined,
+                    null,
+                    cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
         var model = await conversations.GetDetailAsync(conversationId, actorUserId, cancellationToken)
             ?? throw new NotFoundException("Conversation was not found.");
         var detail = ConversationSupport.ToDetail(model);
         if (changed)
         {
-            await RealtimePublish.ToConversationAsync(
-                realtimePublisher,
-                realtimeAudience,
-                RealtimeEventNames.ConversationUpdated,
-                new ConversationUpdatedRealtimeEvent(conversationId, detail),
-                conversationId,
-                null,
-                cancellationToken);
+            await RealtimePublish.BestEffortAsync(async () =>
+            {
+                await RealtimePublish.ToConversationAsync(
+                    realtimePublisher,
+                    realtimeAudience,
+                    RealtimeEventNames.ConversationUpdated,
+                    new ConversationUpdatedRealtimeEvent(conversationId, detail),
+                    conversationId,
+                    null,
+                    cancellationToken);
+                if (systemMessage is not null && messages is not null)
+                {
+                    var persisted = await messages.GetResponseAsync(systemMessage.Id, cancellationToken);
+                    if (persisted is not null)
+                        await RealtimePublish.ToConversationAsync(
+                            realtimePublisher,
+                            realtimeAudience,
+                            RealtimeEventNames.MessageCreated,
+                            new MessageCreatedRealtimeEvent(
+                                conversationId,
+                                MessageSupport.ToResponse(persisted)),
+                            conversationId,
+                            null,
+                            cancellationToken);
+                }
+            });
         }
 
         return new(
             detail.Id,
-            detail.Type,
-            detail.Title,
-            detail.CreatedAt,
-            detail.LastMessageAt,
-            detail.ActiveMembers.Select(x => new IntegrationMemberResponse(
-                x.UserId, x.Username, x.Email, x.Role, x.JoinedAt)).ToArray(),
-            detail.ActiveMembers.Count);
+            detail.Title ?? "Group conversation",
+            actor.Id,
+            actor.Username,
+            changed ? "joined" : "alreadyMember",
+            detail.ActiveMembers.SingleOrDefault(x => x.UserId == actor.Id)?.JoinedAt,
+            changed
+                ? $"{actor.Username} joined the group."
+                : $"{actor.Username} is already a group member.");
     }
 }

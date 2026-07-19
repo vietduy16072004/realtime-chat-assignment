@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="1.4.1" />
     <ProjectReference Include="..\RealtimeChat.Contracts\RealtimeChat.Contracts.csproj" />
   </ItemGroup>
 

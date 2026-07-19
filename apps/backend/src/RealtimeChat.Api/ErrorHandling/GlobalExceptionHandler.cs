@@ -19,9 +19,13 @@ public sealed class GlobalExceptionHandler(
         var statusCode = exception switch
         {
             ValidationException => StatusCodes.Status400BadRequest,
+            IntegrationOperationException { Kind: IntegrationOperationFailureKind.InvalidArgument } =>
+                StatusCodes.Status400BadRequest,
             ApplicationAuthenticationException => StatusCodes.Status401Unauthorized,
             ForbiddenException => StatusCodes.Status403Forbidden,
             NotFoundException => StatusCodes.Status404NotFound,
+            IntegrationOperationException { Kind: IntegrationOperationFailureKind.NotFound } =>
+                StatusCodes.Status404NotFound,
             ConflictException => StatusCodes.Status409Conflict,
             MediaStorageException => StatusCodes.Status503ServiceUnavailable,
             AiImageGenerationException { Kind: AiImageFailureKind.RateLimited } => StatusCodes.Status429TooManyRequests,
@@ -42,6 +46,8 @@ public sealed class GlobalExceptionHandler(
         };
         if (exception is AiImageGenerationException aiImageException)
             problemDetails.Extensions["code"] = aiImageException.SafeCode;
+        if (exception is IntegrationOperationException integrationException)
+            problemDetails.Extensions["code"] = integrationException.Code;
 
         return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
         {

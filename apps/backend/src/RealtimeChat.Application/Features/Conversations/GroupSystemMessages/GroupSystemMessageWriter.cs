@@ -10,6 +10,7 @@ public enum GroupSystemMessageKind
     MemberRemoved,
     OwnershipTransferred,
     MemberLeft,
+    MemberJoined,
     GroupRenamed,
 }
 
@@ -18,7 +19,7 @@ public sealed class GroupSystemMessageWriter(
     IUserRepository users,
     IMessageRepository messages)
 {
-    public async Task WriteAsync(
+    public async Task<Message> WriteAsync(
         Guid conversationId,
         Guid actorUserId,
         GroupSystemMessageKind kind,
@@ -43,6 +44,7 @@ public sealed class GroupSystemMessageWriter(
             GroupSystemMessageKind.OwnershipTransferred =>
                 $"{actor.Username} transferred group ownership to {target!.Username}.",
             GroupSystemMessageKind.MemberLeft => $"{actor.Username} left the group.",
+            GroupSystemMessageKind.MemberJoined => $"{actor.Username} joined the group.",
             GroupSystemMessageKind.GroupRenamed when !string.IsNullOrWhiteSpace(newTitle) =>
                 $"{actor.Username} renamed the group to {newTitle}.",
             _ => throw new InvalidOperationException("The group system-message kind is invalid."),
@@ -59,5 +61,6 @@ public sealed class GroupSystemMessageWriter(
             now);
         conversation.RecordMessageCreated(now);
         await messages.AddAsync(message, cancellationToken);
+        return message;
     }
 }

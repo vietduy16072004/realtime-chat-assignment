@@ -1,6 +1,7 @@
 using RealtimeChat.Application.Common.Exceptions;
 using RealtimeChat.Application.Features.Integration.JoinGroup;
 using RealtimeChat.Application.Features.Integration.SendMessage;
+using RealtimeChat.Application.Features.Conversations.GroupSystemMessages;
 using RealtimeChat.Application.Tests.Authentication;
 using RealtimeChat.Application.Tests.Conversations;
 using RealtimeChat.Application.Tests.Messages;
@@ -47,8 +48,9 @@ public sealed class IntegrationMutationHandlerTests
         var users = new FakeUserRepository();
         var group = SeedGroup(ownerId);
         var handler = new IntegrationJoinGroupHandler(users, group, new FakeUnitOfWork());
-        await Assert.ThrowsAsync<NotFoundException>(() => handler.HandleAsync(
+        var missing = await Assert.ThrowsAsync<IntegrationOperationException>(() => handler.HandleAsync(
             group.Conversations.Keys.Single(), Guid.NewGuid(), CancellationToken.None));
+        Assert.Equal("bot_user_not_found", missing.Code);
 
         var disabled = AuthenticationTestData.CreateUser(
             email: "disabled-integration@example.test", username: "disabled-integration");
@@ -60,9 +62,51 @@ public sealed class IntegrationMutationHandlerTests
             email: "active-integration@example.test", username: "active-integration");
         users.Users.Add(active);
         var direct = SeedDirect(ownerId, active.Id);
-        await Assert.ThrowsAsync<ValidationException>(() => new IntegrationJoinGroupHandler(
+        var directError = await Assert.ThrowsAsync<IntegrationOperationException>(() => new IntegrationJoinGroupHandler(
             users, direct, new FakeUnitOfWork()).HandleAsync(
                 direct.Conversations.Keys.Single(), active.Id, CancellationToken.None));
+        Assert.Equal("direct_conversation_cannot_be_joined", directError.Code);
+    }
+
+    [Fact]
+    public async Task JoinCreatesOneSystemMessageAndPublishesExistingRealtimeEventsAfterPersistence()
+    {
+        var ownerId = Guid.NewGuid();
+        var bot = AuthenticationTestData.CreateUser(
+            email: "chatgpt-assistant@example.test", username: "chatgpt-assistant");
+        var users = new FakeUserRepository();
+        users.Users.Add(bot);
+        var conversations = SeedGroup(ownerId);
+        var messages = new FakeMessageRepository(conversations);
+        var unitOfWork = new FakeUnitOfWork();
+        var publisher = new FakeRealtimePublisher
+        {
+            PersistenceCompleted = () => unitOfWork.SaveCount == 1,
+        };
+        var writer = new GroupSystemMessageWriter(conversations, users, messages);
+        var handler = new IntegrationJoinGroupHandler(
+            users,
+            conversations,
+            unitOfWork,
+            publisher,
+            new FakeRealtimeAudience(ownerId, bot.Id),
+            writer,
+            messages);
+        var conversationId = conversations.Conversations.Keys.Single();
+
+        var joined = await handler.HandleAsync(conversationId, bot.Id, CancellationToken.None);
+        var repeated = await handler.HandleAsync(conversationId, bot.Id, CancellationToken.None);
+
+        Assert.Equal("joined", joined.MembershipStatus);
+        Assert.Equal("alreadyMember", repeated.MembershipStatus);
+        var systemMessage = Assert.Single(messages.Messages);
+        Assert.Equal(MessageType.System, systemMessage.Type);
+        Assert.Equal("chatgpt-assistant joined the group.", systemMessage.Text);
+        Assert.Equal(1, unitOfWork.SaveCount);
+        Assert.Equal(2, publisher.Events.Count);
+        Assert.Contains(publisher.Events, x => x.EventName == RealtimeEventNames.ConversationUpdated);
+        Assert.Contains(publisher.Events, x => x.EventName == RealtimeEventNames.MessageCreated);
+        Assert.True(publisher.PublishedAfterPersistence);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using RealtimeChat.Application.Abstractions.Persistence;
+using RealtimeChat.Domain.Chat;
 
 namespace RealtimeChat.Application.Tests.Integration;
 
@@ -10,15 +11,18 @@ internal sealed class FakeIntegrationRepository : IIntegrationRepository
     public IntegrationConversationCursor? ReceivedConversationCursor { get; private set; }
     public IntegrationMessageCursor? ReceivedMessageCursor { get; private set; }
     public DateTimeOffset? ReceivedUpdatedSince { get; private set; }
+    public ConversationType? ReceivedConversationType { get; private set; }
     public DateTimeOffset? ReceivedFrom { get; private set; }
     public DateTimeOffset? ReceivedTo { get; private set; }
 
     public Task<IntegrationConversationPageReadModel> ListConversationsAsync(
         IntegrationConversationCursor? cursor, int limit, DateTimeOffset? updatedSince,
+        ConversationType? conversationType,
         CancellationToken cancellationToken)
     {
         ReceivedConversationCursor = cursor;
         ReceivedUpdatedSince = updatedSince;
+        ReceivedConversationType = conversationType;
         return Task.FromResult(ConversationPage);
     }
 
