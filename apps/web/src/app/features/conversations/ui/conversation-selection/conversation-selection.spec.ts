@@ -334,18 +334,36 @@ describe('ConversationSelection', () => {
     });
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    element.querySelector<HTMLButtonElement>('[aria-label="Rename group"]')!.click();
+    const informationButton = element.querySelector<HTMLButtonElement>(
+      '.selection__information-button',
+    );
+    expect(informationButton).toBeTruthy();
+    informationButton!.click();
     fixture.detectChanges();
-    expect(element.querySelector('[aria-label="Rename group"]')).toBeNull();
-    expect(element.querySelector('[aria-label="Cancel group rename"]')).toBeTruthy();
-    expect(element.querySelector('[aria-label="Save group name"]')).toBeTruthy();
-    const input = element.querySelector<HTMLInputElement>('#group-title-rename')!;
-    input.value = '  Renamed team  ';
-    input.dispatchEvent(new Event('input'));
-    element.querySelector<HTMLFormElement>('.selection__inline-rename')!.requestSubmit();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const renameButton = findButtonByAccessibleName(element, 'Rename group');
+    expect(renameButton).toBeTruthy();
+    renameButton!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(findButtonByAccessibleName(element, 'Rename group')).toBeUndefined();
+    const input = element.querySelector<HTMLInputElement>('#group-title-rename');
+    expect(input).toBeTruthy();
+    const renameForm = input!.closest('form');
+    expect(renameForm).toBeTruthy();
+    expect(renameForm!.querySelector('button[type="button"]')).toBeTruthy();
+    expect(renameForm!.querySelector('button[type="submit"]')).toBeTruthy();
+    input!.value = '  Renamed team  ';
+    input!.dispatchEvent(new Event('input'));
+    renameForm!.requestSubmit();
     expect(renamed).toHaveBeenCalledExactlyOnceWith('Renamed team');
     fixture.componentInstance.completeRename();
-    element.querySelector<HTMLButtonElement>('.selection__information-button')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
     fixture.detectChanges();
     expect(element.textContent).toContain('Online');
     expect(element.textContent).toContain('Presence unknown');
@@ -359,7 +377,18 @@ describe('ConversationSelection', () => {
     fixture.componentRef.setInput('currentUserId', ownerId);
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    element.querySelector<HTMLButtonElement>('[aria-label="Rename group"]')!.click();
+    const informationButton = element.querySelector<HTMLButtonElement>(
+      '.selection__information-button',
+    );
+    expect(informationButton).toBeTruthy();
+    informationButton!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const renameButton = findButtonByAccessibleName(element, 'Rename group');
+    expect(renameButton).toBeTruthy();
+    renameButton!.click();
     fixture.componentRef.setInput('renameGroupLoading', true);
     fixture.detectChanges();
 
@@ -507,3 +536,14 @@ describe('ConversationSelection', () => {
     expect(text).toContain('Your role is unavailable');
   });
 });
+
+function findButtonByAccessibleName(
+  element: HTMLElement,
+  accessibleName: string,
+): HTMLButtonElement | undefined {
+  return Array.from(element.querySelectorAll<HTMLButtonElement>('button')).find(
+    (button) =>
+      button.getAttribute('aria-label') === accessibleName ||
+      button.textContent?.trim() === accessibleName,
+  );
+}
