@@ -210,13 +210,45 @@ describe('MessageTimeline', () => {
     fixture.componentRef.setInput('currentUserId', currentUserId);
     fixture.componentRef.setInput('messages', [own]);
     fixture.detectChanges();
-    const buttons = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.timeline__actions button'));
-    buttons.find((button) => button.textContent?.includes('Reply'))?.click();
-    buttons.find((button) => button.textContent?.includes('Edit'))?.click();
-    buttons.find((button) => button.textContent?.includes('Delete'))?.click();
+    const element = fixture.nativeElement as HTMLElement;
+    element.querySelector<HTMLButtonElement>('[aria-label="Reply to message"]')!.click();
+    element.querySelector<HTMLButtonElement>('[aria-label="Edit message"]')!.click();
+    element.querySelector<HTMLButtonElement>('[aria-label="Delete message"]')!.click();
     expect(reply).toHaveBeenCalledWith(own);
     expect(edit).toHaveBeenCalledWith(own);
     expect(remove).toHaveBeenCalledWith(own);
+  });
+
+  it('uses icon edit controls and saves with Enter while preserving Shift+Enter for a new line', () => {
+    const fixture = TestBed.createComponent(MessageTimeline);
+    const own = message({ sender: { userId: currentUserId, username: 'me', email: 'me@example.test' } });
+    const submitted = vi.fn();
+    const cancelled = vi.fn();
+    fixture.componentInstance.editSubmitted.subscribe(submitted);
+    fixture.componentInstance.editCancelled.subscribe(cancelled);
+    fixture.componentRef.setInput('activeConversationId', conversationId);
+    fixture.componentRef.setInput('currentUserId', currentUserId);
+    fixture.componentRef.setInput('messages', [own]);
+    fixture.componentRef.setInput('editingMessage', own);
+    fixture.componentRef.setInput('editDraft', 'Updated message');
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    const textarea = element.querySelector<HTMLTextAreaElement>('textarea')!;
+    const shiftedEnter = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, cancelable: true });
+    textarea.dispatchEvent(shiftedEnter);
+    expect(shiftedEnter.defaultPrevented).toBe(false);
+    expect(submitted).not.toHaveBeenCalled();
+
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    textarea.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(submitted).toHaveBeenCalledOnce();
+    expect(element.querySelector('[aria-label="Reply to message"]')).toBeNull();
+
+    element.querySelector<HTMLButtonElement>('[aria-label="Cancel message edit"]')!.click();
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(element.querySelector('[aria-label="Save edited message"]')).toBeTruthy();
   });
 
   it('renders a persisted group system message as a centered compact notice', () => {

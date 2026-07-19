@@ -112,6 +112,7 @@
   max-width: min(80%, 44rem);
   min-width: 0;
   padding: var(--space-3) var(--space-4);
+  position: relative;
 }
 
 .timeline__message--own {
@@ -133,16 +134,6 @@
   font-size: var(--font-size-sm);
   font-weight: 600;
 }
-.timeline__system-reply {
-  background: transparent;
-  border: 0;
-  color: var(--color-muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--font-size-xs);
-  text-decoration: underline;
-}
-
 .timeline__message header {
   align-items: baseline;
   display: flex;

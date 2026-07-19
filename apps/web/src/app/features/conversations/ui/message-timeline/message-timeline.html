@@ -60,11 +60,13 @@
               [class.timeline__message--system]="message.type === 'System'"
             >
               @if (message.type === 'System') {
-                <div>
+                <div class="timeline__system-content">
                   <p class="timeline__system-text">
                     {{ message.isDeleted ? 'Group update unavailable' : (message.text ?? 'Group updated') }}
                   </p>
-                  <button class="timeline__system-reply" type="button" (click)="replyRequested.emit(message)">Reply</button>
+                  <button class="timeline__icon-button timeline__system-reply" type="button" aria-label="Reply to group update" title="Reply" (click)="replyRequested.emit(message)">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7l-5 5 5 5M5 12h8a6 6 0 0 1 6 6" /></svg>
+                  </button>
                 </div>
               } @else {
                 <article>
@@ -84,22 +86,27 @@
                 }
                 @if (isEditing(message)) {
                   <form class="timeline__edit" (submit)="$event.preventDefault(); editSubmitted.emit()">
-                    <label [for]="'edit-message-' + message.id">Edit message</label>
-                    <textarea
-                      [id]="'edit-message-' + message.id"
-                      rows="2"
-                      maxlength="4000"
-                      [value]="editDraft"
-                      [disabled]="editLoading"
-                      (input)="onEditInput($event)"
-                    ></textarea>
-                    @if (editError) { <p class="timeline__action-error" role="alert">{{ editError.message }}</p> }
-                    <div class="timeline__edit-actions">
-                      <button type="button" [disabled]="editLoading" (click)="editCancelled.emit()">Cancel</button>
-                      <button type="submit" [disabled]="editLoading || !editDraft.trim()">
-                        {{ editLoading ? 'Saving…' : 'Save' }}
-                      </button>
+                    <label class="timeline__visually-hidden" [for]="'edit-message-' + message.id">Edit message</label>
+                    <div class="timeline__edit-row">
+                      <textarea
+                        [id]="'edit-message-' + message.id"
+                        rows="2"
+                        maxlength="4000"
+                        [value]="editDraft"
+                        [disabled]="editLoading"
+                        (input)="onEditInput($event)"
+                        (keydown)="onEditKeydown($event)"
+                      ></textarea>
+                      <div class="timeline__edit-actions">
+                        <button class="timeline__icon-button" type="button" aria-label="Cancel message edit" title="Cancel" [disabled]="editLoading" (click)="editCancelled.emit()">
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                        </button>
+                        <button class="timeline__icon-button" type="submit" aria-label="Save edited message" title="Save" [disabled]="editLoading || !editDraft.trim()">
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
+                        </button>
+                      </div>
                     </div>
+                    @if (editError) { <p class="timeline__action-error" role="alert">{{ editError.message }}</p> }
                   </form>
                 } @else if (!message.isDeleted && message.type === 'Image' && message.media) {
                   <app-message-image [media]="message.media" />
@@ -117,15 +124,23 @@
                     <span>{{ receiptLabel(message) }}</span>
                   }
                 </footer>
-                <div class="timeline__actions" aria-label="Message actions">
-                  <button type="button" (click)="replyRequested.emit(message)">Reply</button>
-                  @if (canEdit(message)) {
-                    <button type="button" (click)="editRequested.emit(message)">Edit</button>
-                  }
-                  @if (canDelete(message)) {
-                    <button type="button" (click)="deleteRequested.emit(message)">Delete</button>
-                  }
-                </div>
+                @if (!isEditing(message)) {
+                  <div class="timeline__actions" aria-label="Message actions">
+                    <button class="timeline__icon-button" type="button" aria-label="Reply to message" title="Reply" (click)="replyRequested.emit(message)">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7l-5 5 5 5M5 12h8a6 6 0 0 1 6 6" /></svg>
+                    </button>
+                    @if (canEdit(message)) {
+                      <button class="timeline__icon-button" type="button" aria-label="Edit message" title="Edit" (click)="editRequested.emit(message)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20zM13.8 7.2l3 3" /></svg>
+                      </button>
+                    }
+                    @if (canDelete(message)) {
+                      <button class="timeline__icon-button" type="button" aria-label="Delete message" title="Delete" (click)="deleteRequested.emit(message)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" /></svg>
+                      </button>
+                    }
+                  </div>
+                }
                 </article>
               }
             </li>
