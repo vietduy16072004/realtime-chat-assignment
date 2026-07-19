@@ -114,6 +114,42 @@ MediaAsset parseMediaAsset(Object? value) {
     createdAt: _date(json, 'createdAt'),
     contentUrl: _string(json, 'contentUrl'),
     isAttached: _bool(json, 'isAttached'),
+    mediaOrigin: _optionalString(json['mediaOrigin']) ?? 'UserUpload',
+    isAiGenerated: _optionalBool(json['isAiGenerated']) ?? false,
+  );
+}
+
+AiImageStatus parseAiImageStatus(Object? value) {
+  final json = _object(value);
+  return AiImageStatus(
+    enabled: _bool(json, 'enabled'),
+    configured: _bool(json, 'configured'),
+    provider: _string(json, 'provider'),
+    configuredModel: _string(json, 'configuredModel'),
+    connectionStatus: switch (_string(json, 'connectionStatus')) {
+      'disabled' => AiImageConnectionStatus.disabled,
+      'notConfigured' => AiImageConnectionStatus.notConfigured,
+      'connected' => AiImageConnectionStatus.connected,
+      'invalidCredential' => AiImageConnectionStatus.invalidCredential,
+      'rateLimited' => AiImageConnectionStatus.rateLimited,
+      'providerUnavailable' => AiImageConnectionStatus.providerUnavailable,
+      _ => throw const FormatException('Unknown AI connection status.'),
+    },
+    modelStatus: switch (_string(json, 'modelStatus')) {
+      'unknown' => AiImageModelStatus.unknown,
+      'available' => AiImageModelStatus.available,
+      'unavailable' => AiImageModelStatus.unavailable,
+      _ => throw const FormatException('Unknown AI model status.'),
+    },
+    generationStatus: switch (_string(json, 'generationStatus')) {
+      'notVerified' => AiImageGenerationStatus.notVerified,
+      'available' => AiImageGenerationStatus.available,
+      'quotaUnavailable' => AiImageGenerationStatus.quotaUnavailable,
+      'verificationRequired' => AiImageGenerationStatus.verificationRequired,
+      'rateLimited' => AiImageGenerationStatus.rateLimited,
+      'providerUnavailable' => AiImageGenerationStatus.providerUnavailable,
+      _ => throw const FormatException('Unknown AI generation status.'),
+    },
   );
 }
 
@@ -139,6 +175,8 @@ MessageMedia _parseMedia(Object? value) {
     width: _nonNegativeInt(json, 'width'),
     height: _nonNegativeInt(json, 'height'),
     contentUrl: _string(json, 'contentUrl'),
+    mediaOrigin: _optionalString(json['mediaOrigin']) ?? 'UserUpload',
+    isAiGenerated: _optionalBool(json['isAiGenerated']) ?? false,
   );
 }
 
@@ -193,6 +231,12 @@ bool _bool(Map<String, Object?> json, String key) {
   if (value is! bool) throw FormatException('Invalid $key.');
   return value;
 }
+
+bool? _optionalBool(Object? value) => value == null
+    ? null
+    : value is bool
+    ? value
+    : throw const FormatException('Invalid optional boolean.');
 
 int _nonNegativeInt(Map<String, Object?> json, String key) {
   final value = json[key];

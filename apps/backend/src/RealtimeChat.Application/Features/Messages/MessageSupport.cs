@@ -77,7 +77,10 @@ internal static class MessageSupport
                     model.Media.SizeBytes,
                     model.Media.Width,
                     model.Media.Height,
-                    $"/api/media/images/{model.Media.Id}/content"),
+                    $"/api/media/images/{model.Media.Id}/content")
+                {
+                    MediaOrigin = model.Media.Origin.ToString(),
+                },
         };
 
     public static async Task<MessageResponse> GetResponseAsync(

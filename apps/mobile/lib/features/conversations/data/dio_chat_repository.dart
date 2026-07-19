@@ -203,6 +203,21 @@ final class DioChatRepository implements ChatRepository {
   }
 
   @override
+  Future<MediaAsset> generateAiImage(String prompt) {
+    final normalized = prompt.trim();
+    if (normalized.isEmpty || normalized.length > 1000) {
+      throw ArgumentError('AI image prompts must contain 1-1000 characters.');
+    }
+    return _objectPost('/api/ai-images/generations', {
+      'prompt': normalized,
+    }, parseMediaAsset);
+  }
+
+  @override
+  Future<AiImageStatus> getAiImageStatus() =>
+      _objectGet('/api/ai-images/status', parseAiImageStatus);
+
+  @override
   Future<Uint8List> loadImage(String mediaAssetId) => _call(() async {
     final response = await _dio.get<List<int>>(
       '/api/media/images/${_id(mediaAssetId)}/content',

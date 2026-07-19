@@ -4,4 +4,5 @@ export interface ProblemDetails {
   readonly status?: number;
   readonly detail?: string;
   readonly instance?: string;
+  readonly code?: string;
 }

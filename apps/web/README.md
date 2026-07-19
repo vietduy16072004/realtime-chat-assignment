@@ -14,6 +14,9 @@ SignalR realtime delivery, read/unread receipts, and responsive desktop/mobile l
 - Authenticated SignalR notifications followed by REST resynchronization for server truth.
 - Delivered/read receipt handling, sidebar previews, timestamps, and unread badges.
 - JPEG/PNG selection, validation, local preview, backend upload, image sending, and full preview.
+- AI-assisted image generation with authenticated preview, explicit regenerate/send/cancel, and
+  `AI-generated` message labels; a non-generating status check distinguishes provider connectivity,
+  model visibility, and not-yet-verified generation capability while credentials remain server-only.
 - Responsive conversation list, timeline, composer, dialogs, and information drawer.
 
 ## Architecture
@@ -135,6 +138,12 @@ JPEG and PNG uploads go to `POST /api/media/images`; rendered image bytes are lo
 authenticated `/api/media/images/{mediaAssetId}/content` endpoint. PostgreSQL stores message/media
 metadata while MinIO stores normalized image bytes. The browser never calls MinIO directly and must
 never receive storage credentials, object keys, or privileged Integration API headers.
+
+Opening the AI image dialog performs one authenticated `GET /api/ai-images/status` check. It does
+not generate an image, consume generation quota, or prove that generation is authorized. A healthy
+connection and visible model therefore display generation as not verified until the user explicitly
+selects Generate. Failed checks retry only through **Retry connection**, and failed generations are
+never retried automatically. Provider keys and raw provider error bodies remain server-only.
 
 ## Conversation product lifecycle
 

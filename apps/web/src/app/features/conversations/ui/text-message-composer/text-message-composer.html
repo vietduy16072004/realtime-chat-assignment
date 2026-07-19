@@ -2,22 +2,43 @@
   @if (replyTarget) {
     <div class="message-composer__reply" role="status">
       <span><strong>Replying to</strong> {{ replyLabel() }}</span>
-      <button type="button" [disabled]="busy()" aria-label="Cancel reply" (click)="replyCancelled.emit()">&times;</button>
+      <button
+        type="button"
+        [disabled]="busy()"
+        aria-label="Cancel reply"
+        (click)="replyCancelled.emit()"
+      >
+        &times;
+      </button>
     </div>
   }
   <div class="message-composer__heading">
     <label for="text-message-draft">{{ selectedImage ? 'Caption (optional)' : 'Message' }}</label>
-    <label class="message-composer__attachment" [class.message-composer__attachment--disabled]="busy()">
-      <span>{{ selectedImage ? 'Change image' : 'Attach image' }}</span>
-      <input
-        class="message-composer__file-input"
-        type="file"
-        [accept]="acceptedImageTypes"
-        [disabled]="busy()"
-        aria-label="Choose a JPEG or PNG image"
-        (change)="onFileSelected($event)"
-      />
-    </label>
+    <div class="message-composer__media-actions">
+      <button
+        type="button"
+        class="message-composer__ai"
+        [disabled]="busy() || !!selectedImage"
+        aria-label="Generate an AI image"
+        (click)="aiImageRequested.emit()"
+      >
+        <span aria-hidden="true">&#10024;</span> AI image
+      </button>
+      <label
+        class="message-composer__attachment"
+        [class.message-composer__attachment--disabled]="busy()"
+      >
+        <span>{{ selectedImage ? 'Change image' : 'Attach image' }}</span>
+        <input
+          class="message-composer__file-input"
+          type="file"
+          [accept]="acceptedImageTypes"
+          [disabled]="busy()"
+          aria-label="Choose a JPEG or PNG image"
+          (change)="onFileSelected($event)"
+        />
+      </label>
+    </div>
   </div>
 
   @if (selectedImage) {
@@ -44,7 +65,15 @@
       (keydown)="onDraftKeydown($event)"
     ></textarea>
     <button type="submit" [disabled]="!canSubmit()">
-      {{ imageValidating ? 'Validating…' : imageUploading ? 'Uploading…' : (sending || imageSending) ? 'Sending…' : 'Send' }}
+      {{
+        imageValidating
+          ? 'Validating…'
+          : imageUploading
+            ? 'Uploading…'
+            : sending || imageSending
+              ? 'Sending…'
+              : 'Send'
+      }}
     </button>
   </div>
 

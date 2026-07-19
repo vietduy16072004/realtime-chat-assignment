@@ -16,6 +16,18 @@ describe('TextMessageComposer', () => {
     await TestBed.configureTestingModule({ imports: [TextMessageComposer] }).compileComponents();
   });
 
+  it('opens the AI image flow without submitting the message form', () => {
+    const fixture = TestBed.createComponent(TextMessageComposer);
+    const requested = vi.fn();
+    fixture.componentInstance.aiImageRequested.subscribe(requested);
+    fixture.detectChanges();
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '[aria-label="Generate an AI image"]',
+    )!;
+    button.click();
+    expect(requested).toHaveBeenCalledOnce();
+  });
+
   it('uses a typed textarea handler and emits a valid trimmed submission', () => {
     const fixture = TestBed.createComponent(TextMessageComposer);
     const drafts: string[] = [];
@@ -38,22 +50,19 @@ describe('TextMessageComposer', () => {
     expect(textarea.getAttribute('aria-describedby')).toBe('text-message-hint');
   });
 
-  it.each(['', '   ', '\n\t'])(
-    'blocks whitespace-only draft %j',
-    (draft) => {
-      const fixture = TestBed.createComponent(TextMessageComposer);
-      const submitted = vi.fn();
-      fixture.componentInstance.submitted.subscribe(submitted);
-      fixture.componentRef.setInput('draft', draft);
-      fixture.detectChanges();
-      const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
-        'button[type="submit"]',
-      )!;
-      expect(button.disabled).toBe(true);
-      (fixture.nativeElement as HTMLElement).querySelector<HTMLFormElement>('form')?.requestSubmit();
-      expect(submitted).not.toHaveBeenCalled();
-    },
-  );
+  it.each(['', '   ', '\n\t'])('blocks whitespace-only draft %j', (draft) => {
+    const fixture = TestBed.createComponent(TextMessageComposer);
+    const submitted = vi.fn();
+    fixture.componentInstance.submitted.subscribe(submitted);
+    fixture.componentRef.setInput('draft', draft);
+    fixture.detectChanges();
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      'button[type="submit"]',
+    )!;
+    expect(button.disabled).toBe(true);
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLFormElement>('form')?.requestSubmit();
+    expect(submitted).not.toHaveBeenCalled();
+  });
 
   it('disables editing and submission while a send is active', () => {
     const fixture = TestBed.createComponent(TextMessageComposer);
@@ -121,11 +130,23 @@ describe('TextMessageComposer', () => {
     fixture.componentInstance.replyCancelled.subscribe(cancelled);
     fixture.componentRef.setInput('draft', 'Keep draft');
     fixture.componentRef.setInput('replyTarget', {
-      id: '00000000-0000-0000-0000-000000000601', conversationId: '00000000-0000-0000-0000-000000000602',
-      clientMessageId: '00000000-0000-0000-0000-000000000603', type: 'Text',
-      sender: { userId: '00000000-0000-0000-0000-000000000604', username: 'peer', email: 'peer@example.test' },
-      text: 'Earlier', replyTo: null, createdAt: '2026-07-18T10:00:00Z', editedAt: null,
-      deletedAt: null, isDeleted: false, receiptSummary: { recipientCount: 1, deliveredCount: 0, readCount: 0 }, media: null,
+      id: '00000000-0000-0000-0000-000000000601',
+      conversationId: '00000000-0000-0000-0000-000000000602',
+      clientMessageId: '00000000-0000-0000-0000-000000000603',
+      type: 'Text',
+      sender: {
+        userId: '00000000-0000-0000-0000-000000000604',
+        username: 'peer',
+        email: 'peer@example.test',
+      },
+      text: 'Earlier',
+      replyTo: null,
+      createdAt: '2026-07-18T10:00:00Z',
+      editedAt: null,
+      deletedAt: null,
+      isDeleted: false,
+      receiptSummary: { recipientCount: 1, deliveredCount: 0, readCount: 0 },
+      media: null,
     } satisfies ConversationMessage);
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
@@ -143,8 +164,11 @@ describe('TextMessageComposer', () => {
     fixture.componentRef.setInput('canRetryText', true);
     fixture.componentRef.setInput('error', { message: 'Offline.', category: 'network', status: 0 });
     fixture.detectChanges();
-    const retryButton = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.message-composer__error button'))
-      .find((button) => button.textContent?.includes('Retry'));
+    const retryButton = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+        '.message-composer__error button',
+      ),
+    ).find((button) => button.textContent?.includes('Retry'));
     retryButton?.click();
     expect(retry).toHaveBeenCalledOnce();
   });
@@ -158,7 +182,10 @@ describe('TextMessageComposer', () => {
       'input[type="file"]',
     )!;
     const file = new File(['image'], 'photo.png', { type: 'image/png' });
-    Object.defineProperty(input, 'files', { configurable: true, value: { 0: file, length: 1, item: () => file } });
+    Object.defineProperty(input, 'files', {
+      configurable: true,
+      value: { 0: file, length: 1, item: () => file },
+    });
     input.dispatchEvent(new Event('change'));
 
     expect(input.accept).toBe('image/jpeg,image/png');
@@ -177,9 +204,9 @@ describe('TextMessageComposer', () => {
     fixture.detectChanges();
 
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.querySelector<HTMLImageElement>('.message-composer__preview img')?.src).toContain(
-      'blob:preview',
-    );
+    expect(
+      element.querySelector<HTMLImageElement>('.message-composer__preview img')?.src,
+    ).toContain('blob:preview');
     expect(element.textContent).toContain('photo.png');
     element.querySelector<HTMLButtonElement>('.message-composer__preview button')?.click();
     element.querySelector<HTMLFormElement>('form')?.requestSubmit();

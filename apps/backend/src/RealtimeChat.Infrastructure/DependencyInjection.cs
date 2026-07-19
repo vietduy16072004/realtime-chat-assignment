@@ -11,6 +11,8 @@ using RealtimeChat.Application.Abstractions.Media;
 using RealtimeChat.Infrastructure.Media;
 using RealtimeChat.Application.Abstractions.Health;
 using RealtimeChat.Infrastructure.Health;
+using RealtimeChat.Application.Abstractions.Ai;
+using RealtimeChat.Infrastructure.Ai;
 
 namespace RealtimeChat.Infrastructure;
 
@@ -52,6 +54,14 @@ public static class DependencyInjection
         services.AddSingleton(_ => MediaStorageOptions.FromConfiguration(configuration));
         services.AddSingleton<IMediaObjectStorage, MinioMediaObjectStorage>();
         services.AddSingleton<IMediaCleanupReporter, MediaCleanupReporter>();
+        var aiImageOptions = AiImageOptions.FromConfiguration(configuration);
+        services.AddSingleton(aiImageOptions);
+        services.AddHttpClient<OpenAiImageGenerator>(client =>
+            client.Timeout = TimeSpan.FromSeconds(aiImageOptions.OpenAI.TimeoutSeconds));
+        services.AddTransient<IAiImageGenerator>(provider =>
+            provider.GetRequiredService<OpenAiImageGenerator>());
+        services.AddTransient<IAiImageProviderDiagnostics>(provider =>
+            provider.GetRequiredService<OpenAiImageGenerator>());
 
         return services;
     }

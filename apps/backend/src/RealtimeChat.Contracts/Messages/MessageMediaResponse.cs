@@ -7,4 +7,8 @@ public sealed record MessageMediaResponse(
     long SizeBytes,
     int Width,
     int Height,
-    string ContentUrl);
+    string ContentUrl)
+{
+    public string MediaOrigin { get; init; } = "UserUpload";
+    public bool IsAiGenerated => MediaOrigin == "AiGenerated";
+}

@@ -29,6 +29,8 @@ export interface MessageMedia {
   readonly width: number;
   readonly height: number;
   readonly contentUrl: string;
+  readonly mediaOrigin?: 'UserUpload' | 'AiGenerated' | string;
+  readonly isAiGenerated?: boolean;
 }
 
 export interface ConversationMessage {
@@ -69,6 +71,41 @@ export interface MediaAssetResponse {
   readonly createdAt: string;
   readonly contentUrl: string;
   readonly isAttached: boolean;
+  readonly mediaOrigin?: 'UserUpload' | 'AiGenerated' | string;
+  readonly isAiGenerated?: boolean;
+}
+
+export interface GenerateAiImageRequest {
+  readonly prompt: string;
+}
+
+export type AiImageConnectionStatus =
+  | 'disabled'
+  | 'notConfigured'
+  | 'connected'
+  | 'invalidCredential'
+  | 'rateLimited'
+  | 'providerUnavailable';
+
+export type AiImageModelStatus = 'unknown' | 'available' | 'unavailable';
+
+export type AiImageGenerationStatus =
+  | 'notVerified'
+  | 'available'
+  | 'quotaUnavailable'
+  | 'verificationRequired'
+  | 'rateLimited'
+  | 'providerUnavailable';
+
+export interface AiImageStatusResponse {
+  readonly enabled: boolean;
+  readonly configured: boolean;
+  readonly provider: string;
+  readonly configuredModel: string;
+  readonly connectionStatus: AiImageConnectionStatus;
+  readonly modelStatus: AiImageModelStatus;
+  readonly generationStatus: AiImageGenerationStatus;
+  readonly message: string;
 }
 
 export interface SendImageMessageRequest {

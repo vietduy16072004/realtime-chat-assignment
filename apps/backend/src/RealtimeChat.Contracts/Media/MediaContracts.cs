@@ -9,4 +9,10 @@ public sealed record MediaAssetResponse(
     int Height,
     DateTimeOffset CreatedAt,
     string ContentUrl,
-    bool IsAttached);
+    bool IsAttached)
+{
+    public string MediaOrigin { get; init; } = "UserUpload";
+    public bool IsAiGenerated => MediaOrigin == "AiGenerated";
+}
+
+public sealed record GenerateAiImageRequest(string? Prompt);

@@ -1,0 +1,72 @@
+<button
+  class="ai-image__backdrop"
+  type="button"
+  aria-label="Cancel AI image generation"
+  [disabled]="busy()"
+  (click)="cancel()"
+></button>
+<section class="ai-image" role="dialog" aria-modal="true" aria-labelledby="ai-image-title">
+  <header>
+    <div>
+      <p>AI-assisted image</p>
+      <h3 id="ai-image-title">Generate an image</h3>
+    </div>
+    <button type="button" aria-label="Close AI image dialog" [disabled]="busy()" (click)="cancel()">
+      &times;
+    </button>
+  </header>
+
+  <div class="ai-image__provider-status" role="status" aria-live="polite">
+    @if (statusLoading()) {
+      <span>Checking OpenAI connection&hellip;</span>
+    } @else {
+      <span>{{ statusMessage() }}</span>
+      @if (
+        !status() ||
+        status()?.connectionStatus !== 'connected' ||
+        status()?.modelStatus !== 'available'
+      ) {
+        <button type="button" [disabled]="busy()" (click)="checkStatus()">Retry connection</button>
+      }
+    }
+  </div>
+
+  <label for="ai-image-prompt">Describe the image</label>
+  <textarea
+    id="ai-image-prompt"
+    autofocus
+    rows="4"
+    [attr.maxlength]="maximumPromptLength"
+    [value]="prompt()"
+    [disabled]="busy() || statusLoading()"
+    placeholder="A friendly robot helping a software team"
+    (input)="updatePrompt($event)"
+  ></textarea>
+  <p class="ai-image__count">{{ prompt().length }} / {{ maximumPromptLength }}</p>
+
+  @if (generating()) {
+    <div class="ai-image__progress" role="status">Generating one image&hellip;</div>
+  }
+  @if (previewMedia(); as media) {
+    <div class="ai-image__preview" aria-label="Generated image preview">
+      <app-message-image [media]="media" />
+      <span>AI-generated</span>
+    </div>
+  }
+  @if (error()) {
+    <p class="ai-image__error" role="alert">{{ error() }}</p>
+  }
+
+  <footer>
+    <button type="button" [disabled]="busy()" (click)="cancel()">Cancel</button>
+    <button type="button" [disabled]="!canGenerate()" (click)="generate()">
+      {{ generated() ? 'Regenerate' : 'Generate' }}
+    </button>
+    @if (generated()) {
+      <button type="button" [disabled]="busy()" (click)="send()">
+        {{ sending() ? 'Sending…' : 'Send image' }}
+      </button>
+    }
+  </footer>
+  <small>Generate and Regenerate can each create a billable provider request.</small>
+</section>

@@ -45,6 +45,12 @@ final class ChatController extends ChangeNotifier {
   bool submitting = false;
   bool searching = false;
   String? errorMessage;
+  MediaAsset? generatedAiImage;
+  Uint8List? generatedAiImageBytes;
+  bool aiGenerating = false;
+  bool aiSending = false;
+  String? aiErrorMessage;
+  String? aiErrorCode;
   RealtimeConnectionStatus realtimeStatus =
       RealtimeConnectionStatus.disconnected;
   final Map<String, bool> presenceByUserId = {};
@@ -57,6 +63,7 @@ final class ChatController extends ChangeNotifier {
   StreamSubscription<void>? _reconnectSubscription;
   Timer? _resyncTimer;
   int _selectionGeneration = 0;
+  int _aiOperationGeneration = 0;
   String? _initializedUserId;
   String? _initializingUserId;
   Future<void>? _initialization;
@@ -93,6 +100,7 @@ final class ChatController extends ChangeNotifier {
   }
 
   Future<void> reset() async {
+    await cancelAiGeneration(notify: false);
     _selectionGeneration++;
     _resyncTimer?.cancel();
     await _eventSubscription?.cancel();
@@ -182,6 +190,7 @@ final class ChatController extends ChangeNotifier {
   }
 
   void clearSelection({bool notify = true}) {
+    unawaited(cancelAiGeneration(notify: false));
     _selectionGeneration++;
     selectedConversation = null;
     messages = const [];
@@ -428,6 +437,111 @@ final class ChatController extends ChangeNotifier {
     } finally {
       submitting = false;
       notifyListeners();
+    }
+  }
+
+  Future<bool> generateAiImage(String prompt) async {
+    final conversation = selectedConversation;
+    final normalized = prompt.trim();
+    if (conversation == null || aiGenerating || aiSending) return false;
+    if (normalized.isEmpty || normalized.length > 1000) {
+      aiErrorMessage = 'AI image prompts must contain 1-1000 characters.';
+      notifyListeners();
+      return false;
+    }
+    final operation = ++_aiOperationGeneration;
+    final previous = generatedAiImage;
+    aiGenerating = true;
+    aiErrorMessage = null;
+    aiErrorCode = null;
+    notifyListeners();
+    MediaAsset? replacement;
+    try {
+      replacement = await _repository.generateAiImage(normalized);
+      final bytes = await _repository.loadImage(replacement.id);
+      if (bytes.isEmpty) throw StateError('Generated image was empty.');
+      if (operation != _aiOperationGeneration ||
+          selectedConversation?.id != conversation.id) {
+        await _bestEffortDelete(replacement.id);
+        return false;
+      }
+      generatedAiImage = replacement;
+      generatedAiImageBytes = bytes;
+      if (previous != null && previous.id != replacement.id) {
+        await _bestEffortDelete(previous.id);
+      }
+      return true;
+    } on Object catch (error) {
+      if (replacement != null && replacement.id != previous?.id) {
+        await _bestEffortDelete(replacement.id);
+      }
+      if (operation == _aiOperationGeneration) {
+        aiErrorMessage = _safeMessage(error);
+        aiErrorCode = error is ApiFailure ? error.code : null;
+      }
+      return false;
+    } finally {
+      if (operation == _aiOperationGeneration) {
+        aiGenerating = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<bool> sendGeneratedAiImage() async {
+    final conversation = selectedConversation;
+    final asset = generatedAiImage;
+    if (conversation == null || asset == null || aiGenerating || aiSending) {
+      return false;
+    }
+    aiSending = true;
+    aiErrorMessage = null;
+    notifyListeners();
+    try {
+      final message = await _repository.sendImage(
+        conversation.id,
+        _uuid.v4(),
+        asset.id,
+        replyToMessageId: replyTo?.id,
+      );
+      if (selectedConversation?.id == conversation.id) {
+        _mergeMessages([message]);
+        _applyMessageToConversations(message, incrementUnread: false);
+        generatedAiImage = null;
+        generatedAiImageBytes = null;
+        replyTo = null;
+        await refreshConversations();
+      }
+      return true;
+    } on Object catch (error) {
+      aiErrorMessage = _safeMessage(error);
+      return false;
+    } finally {
+      aiSending = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> cancelAiGeneration({bool notify = true}) async {
+    _aiOperationGeneration++;
+    final asset = generatedAiImage;
+    generatedAiImage = null;
+    generatedAiImageBytes = null;
+    aiGenerating = false;
+    aiSending = false;
+    aiErrorMessage = null;
+    aiErrorCode = null;
+    if (notify) notifyListeners();
+    if (asset != null) await _bestEffortDelete(asset.id);
+  }
+
+  Future<AiImageStatus> checkAiImageStatus() => _repository.getAiImageStatus();
+
+  Future<void> _bestEffortDelete(String mediaAssetId) async {
+    try {
+      await _repository.deleteUnattachedImage(mediaAssetId);
+    } on Object {
+      // Server-side unattached-media cleanup is the fallback.
     }
   }
 

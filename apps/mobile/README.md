@@ -6,6 +6,18 @@ edit/delete, authenticated gallery images, receipts, presence, and SignalR
 notifications with REST resynchronization. Authentication remains the secure
 Bundle 1 implementation.
 
+The composer also supports server-side AI image generation with explicit
+Generate/Regenerate, authenticated preview, Send/Cancel lifecycle, and an
+`AI-generated` message label. The provider key is never present in the app;
+each explicit generation may be billable.
+
+Opening the AI sheet performs one authenticated, non-generating provider status
+check. Connection success and model visibility do not imply available quota or
+generation authorization, so capability remains **not verified** until an
+explicit Generate succeeds or returns a stable safe error. Status and generation
+requests are retried only after an explicit user action; the app never receives
+the provider key or raw provider error body.
+
 ## Requirements
 
 - Flutter `3.44.6` / Dart `3.12.2`

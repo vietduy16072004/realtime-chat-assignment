@@ -67,6 +67,8 @@ void main() {
             'width': 1,
             'height': 1,
             'contentUrl': '/api/media/images/$mediaId/content',
+            'mediaOrigin': 'AiGenerated',
+            'isAiGenerated': true,
           },
         },
       ],
@@ -78,6 +80,8 @@ void main() {
     expect(value.items.single.replyTo?.text, 'hello');
     expect(value.items.single.receiptSummary.readCount, 1);
     expect(value.items.single.media?.id, mediaId);
+    expect(value.items.single.media?.isAiGenerated, isTrue);
+    expect(value.items.single.media?.mediaOrigin, 'AiGenerated');
   });
 
   test('maps uploaded media and rejects malformed identifiers', () {
@@ -101,5 +105,23 @@ void main() {
       }),
       throwsFormatException,
     );
+  });
+
+  test('maps AI image provider diagnostics without implying generation', () {
+    final value = parseAiImageStatus({
+      'enabled': true,
+      'configured': true,
+      'provider': 'OpenAI',
+      'configuredModel': 'gpt-image-2',
+      'connectionStatus': 'connected',
+      'modelStatus': 'available',
+      'generationStatus': 'notVerified',
+      'message': 'Safe server-owned diagnostic text.',
+    });
+
+    expect(value.provider, 'OpenAI');
+    expect(value.connectionStatus, AiImageConnectionStatus.connected);
+    expect(value.modelStatus, AiImageModelStatus.available);
+    expect(value.generationStatus, AiImageGenerationStatus.notVerified);
   });
 }

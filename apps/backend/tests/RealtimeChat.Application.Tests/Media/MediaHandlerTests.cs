@@ -58,6 +58,8 @@ public sealed class MediaHandlerTests
         Assert.Single(storage.Objects);
         Assert.DoesNotContain("photo", storage.Objects.Keys.Single(), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("ObjectKey", result.GetType().GetProperties().Select(x => x.Name));
+        Assert.Equal("UserUpload", result.MediaOrigin);
+        Assert.False(result.IsAiGenerated);
 
         var failingStorage = new FakeMediaObjectStorage();
         await Assert.ThrowsAsync<InvalidOperationException>(() => new UploadImageHandler(
@@ -83,13 +85,13 @@ public sealed class MediaHandlerTests
         var conversations = SeedConversation(senderId, recipientId);
         var conversation = conversations.Conversations.Values.Single();
         var before = conversation.LastMessageAt;
-        var asset = CreateAsset(senderId);
+        var asset = CreateAsset(senderId, MediaOrigin.AiGenerated);
         var assets = new FakeMediaAssetRepository();
         assets.Assets.Add(asset);
         var messages = new FakeMessageRepository(conversations)
         {
             MediaResolver = id => id == asset.Id
-                ? new(id, asset.OriginalFileName, asset.ContentType, asset.SizeBytes, asset.Width, asset.Height)
+                ? new(id, asset.OriginalFileName, asset.ContentType, asset.SizeBytes, asset.Width, asset.Height, asset.Origin)
                 : null,
         };
         var unitOfWork = new FakeUnitOfWork();
@@ -108,11 +110,15 @@ public sealed class MediaHandlerTests
         Assert.Equal("Image", created.Message.Type);
         Assert.Equal("caption", created.Message.Text);
         Assert.Equal(asset.Id, created.Message.Media?.Id);
+        Assert.True(created.Message.Media?.IsAiGenerated);
         Assert.NotNull(asset.AttachedAt);
         Assert.NotEqual(before, conversation.LastMessageAt);
         Assert.NotNull(conversation.LastMessageAt);
         Assert.True(publisher.PublishedAfterPersistence);
-        Assert.Equal(RealtimeEventNames.MessageCreated, Assert.Single(publisher.Events).EventName);
+        var realtimeEvent = Assert.Single(publisher.Events);
+        Assert.Equal(RealtimeEventNames.MessageCreated, realtimeEvent.EventName);
+        var realtimePayload = Assert.IsType<MessageCreatedRealtimeEvent>(realtimeEvent.Payload);
+        Assert.True(realtimePayload.Message.Media!.IsAiGenerated);
     }
 
     [Fact]
@@ -273,7 +279,11 @@ public sealed class MediaHandlerTests
         return repository;
     }
 
-    private static MediaAsset CreateAsset(Guid ownerId) => new(
+    private static MediaAsset CreateAsset(
+        Guid ownerId,
+        MediaOrigin origin = MediaOrigin.UserUpload) => new(
         Guid.NewGuid(), ownerId, $"images/2026/07/{Guid.NewGuid():N}.png", "photo.png",
-        "image/png", 3, 1, 1, new string('a', 64), DateTimeOffset.UtcNow);
+        "image/png", 3, 1, 1, new string('a', 64), DateTimeOffset.UtcNow,
+        origin, origin == MediaOrigin.AiGenerated ? "Fake" : null,
+        origin == MediaOrigin.AiGenerated ? "fake-image-1" : null);
 }

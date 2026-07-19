@@ -13,6 +13,303 @@ final class ChatPage extends ConsumerStatefulWidget {
   ConsumerState<ChatPage> createState() => _ChatPageState();
 }
 
+Future<void> _showAiImageSheet(
+  BuildContext context,
+  ChatController chat,
+) async {
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    isDismissible: false,
+    enableDrag: false,
+    builder: (_) => _AiImageSheet(chat: chat),
+  );
+  await chat.cancelAiGeneration();
+}
+
+final class _AiImageSheet extends StatefulWidget {
+  const _AiImageSheet({required this.chat});
+  final ChatController chat;
+
+  @override
+  State<_AiImageSheet> createState() => _AiImageSheetState();
+}
+
+final class _AiImageSheetState extends State<_AiImageSheet> {
+  final _prompt = TextEditingController();
+  AiImageStatus? _status;
+  bool _statusLoading = false;
+  String? _statusError;
+  String? _generationMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _checkStatus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _prompt.dispose();
+    super.dispose();
+  }
+
+  Future<void> _cancel() async {
+    await widget.chat.cancelAiGeneration();
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _send() async {
+    final sent = await widget.chat.sendGeneratedAiImage();
+    if (mounted && sent) Navigator.pop(context);
+  }
+
+  Future<void> _checkStatus() async {
+    if (_statusLoading) return;
+    setState(() {
+      _statusLoading = true;
+      _statusError = null;
+    });
+    try {
+      final result = await widget.chat.checkAiImageStatus();
+      if (!mounted) return;
+      setState(() => _status = result);
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _status = null;
+        _statusError = 'OpenAI is temporarily unavailable.';
+      });
+    } finally {
+      if (mounted) setState(() => _statusLoading = false);
+    }
+  }
+
+  Future<void> _generate() async {
+    final success = await widget.chat.generateAiImage(_prompt.text);
+    if (!mounted) return;
+    setState(() {
+      if (success) {
+        _status = _status?.copyWith(
+          generationStatus: AiImageGenerationStatus.available,
+        );
+        _generationMessage = null;
+        return;
+      }
+      final result = _generationFailure(widget.chat.aiErrorCode);
+      _status = _status?.copyWith(generationStatus: result.$1);
+      _generationMessage = result.$2;
+    });
+  }
+
+  String _statusMessage() {
+    final status = _status;
+    if (status == null) return _statusError ?? '';
+    if (!status.enabled ||
+        !status.configured ||
+        status.connectionStatus == AiImageConnectionStatus.disabled ||
+        status.connectionStatus == AiImageConnectionStatus.notConfigured) {
+      return 'AI image generation is not configured on the server.';
+    }
+    if (status.connectionStatus == AiImageConnectionStatus.invalidCredential) {
+      return 'OpenAI authentication failed. Check the server configuration.';
+    }
+    if (status.connectionStatus == AiImageConnectionStatus.rateLimited) {
+      return 'OpenAI connection checking is temporarily rate limited.';
+    }
+    if (status.connectionStatus ==
+        AiImageConnectionStatus.providerUnavailable) {
+      return 'OpenAI is temporarily unavailable.';
+    }
+    if (status.modelStatus == AiImageModelStatus.unavailable) {
+      return 'OpenAI connection succeeded, but the configured image model is not available to this project.';
+    }
+    if (status.modelStatus == AiImageModelStatus.unknown) {
+      return 'OpenAI connection succeeded, but model visibility could not be checked.';
+    }
+    return 'OpenAI connection succeeded. Image generation has not been verified.';
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.chat,
+    builder: (context, _) {
+      final chat = widget.chat;
+      final busy = chat.aiGenerating || chat.aiSending;
+      final promptValid =
+          _prompt.text.trim().isNotEmpty && _prompt.text.trim().length <= 1000;
+      final canGenerate =
+          !_statusLoading &&
+          _status?.connectionStatus == AiImageConnectionStatus.connected &&
+          _status?.modelStatus == AiImageModelStatus.available;
+      return PopScope(
+        canPop: !busy,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            MediaQuery.viewInsetsOf(context).bottom + 16,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Generate an AI image',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 12),
+                Semantics(
+                  liveRegion: true,
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: _statusLoading
+                          ? const Row(
+                              children: [
+                                SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                SizedBox(width: 10),
+                                Expanded(
+                                  child: Text('Checking OpenAI connection…'),
+                                ),
+                              ],
+                            )
+                          : Row(
+                              children: [
+                                Expanded(child: Text(_statusMessage())),
+                                if (_status == null ||
+                                    _status?.connectionStatus !=
+                                        AiImageConnectionStatus.connected ||
+                                    _status?.modelStatus !=
+                                        AiImageModelStatus.available)
+                                  TextButton(
+                                    onPressed: busy ? null : _checkStatus,
+                                    child: const Text('Retry connection'),
+                                  ),
+                              ],
+                            ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _prompt,
+                  autofocus: true,
+                  enabled: !busy && !_statusLoading,
+                  minLines: 3,
+                  maxLines: 5,
+                  maxLength: 1000,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Describe the image',
+                    hintText: 'A friendly robot helping a software team',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                if (chat.aiGenerating) ...[
+                  const LinearProgressIndicator(),
+                  const SizedBox(height: 8),
+                  const Text('Generating one image…'),
+                ],
+                if (chat.generatedAiImageBytes case final bytes?) ...[
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.memory(
+                      bytes,
+                      fit: BoxFit.contain,
+                      semanticLabel: 'Generated image preview',
+                      errorBuilder: (_, _, _) =>
+                          const Text('Image preview unavailable'),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    '✨ AI-generated',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ],
+                if (chat.aiErrorMessage case final error?) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _generationMessage ?? error,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: busy ? null : _cancel,
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton.tonal(
+                      onPressed: busy || !promptValid || !canGenerate
+                          ? null
+                          : _generate,
+                      child: Text(
+                        chat.generatedAiImage == null
+                            ? 'Generate'
+                            : 'Regenerate',
+                      ),
+                    ),
+                    if (chat.generatedAiImage != null)
+                      FilledButton(
+                        onPressed: busy ? null : _send,
+                        child: Text(chat.aiSending ? 'Sending…' : 'Send'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Generate and Regenerate can each create a billable provider request.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+(AiImageGenerationStatus, String) _generationFailure(
+  String? code,
+) => switch (code) {
+  'ai_image_quota_unavailable' => (
+    AiImageGenerationStatus.quotaUnavailable,
+    'OpenAI connection succeeded, but this project has no available quota for image generation.',
+  ),
+  'ai_image_verification_required' => (
+    AiImageGenerationStatus.verificationRequired,
+    'OpenAI connection succeeded, but this project is not currently authorized to generate images.',
+  ),
+  'ai_image_rate_limited' => (
+    AiImageGenerationStatus.rateLimited,
+    'OpenAI image generation is temporarily rate limited. Please retry explicitly later.',
+  ),
+  _ => (
+    AiImageGenerationStatus.providerUnavailable,
+    'OpenAI is temporarily unavailable. No automatic retry was made.',
+  ),
+};
+
 final class _ChatPageState extends ConsumerState<ChatPage> {
   final _composer = TextEditingController();
   late final ChatController _chat;
@@ -207,11 +504,20 @@ final class _MessageBubble extends StatelessWidget {
                     )
                   else ...[
                     if (message.type == MessageType.image &&
-                        message.media != null)
+                        message.media != null) ...[
                       _AuthenticatedImage(
                         mediaAssetId: message.media!.id,
                         chat: chat,
                       ),
+                      if (message.media!.isAiGenerated ||
+                          message.media!.mediaOrigin == 'AiGenerated')
+                        Text(
+                          '✨ AI-generated',
+                          semanticsLabel: 'AI-generated image',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                    ],
                     if (message.text?.isNotEmpty ?? false) Text(message.text!),
                   ],
                   if (message.editedAt != null && !message.isDeleted)
@@ -403,6 +709,13 @@ final class _Composer extends StatelessWidget {
                 tooltip: 'Choose photo',
                 onPressed: chat.submitting ? null : chat.pickAndSendImage,
                 icon: const Icon(Icons.photo_outlined),
+              ),
+              IconButton(
+                tooltip: 'Generate AI image',
+                onPressed: chat.submitting
+                    ? null
+                    : () => _showAiImageSheet(context, chat),
+                icon: const Icon(Icons.auto_awesome_outlined),
               ),
               Expanded(
                 child: TextField(

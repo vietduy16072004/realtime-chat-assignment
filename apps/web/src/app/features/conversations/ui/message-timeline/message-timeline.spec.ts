@@ -67,6 +67,29 @@ describe('MessageTimeline', () => {
     }).compileComponents();
   });
 
+  it('labels AI-generated images but not ordinary uploads', () => {
+    const fixture = TestBed.createComponent(MessageTimeline);
+    const media = {
+      id: '00000000-0000-4000-8000-000000000506',
+      originalFileName: 'image.png',
+      contentType: 'image/png',
+      sizeBytes: 1,
+      width: 1,
+      height: 1,
+      contentUrl: '/content',
+    };
+    fixture.componentRef.setInput('activeConversationId', conversationId);
+    fixture.componentRef.setInput('messages', [message({ type: 'Image', media })]);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('AI-generated');
+
+    fixture.componentRef.setInput('messages', [
+      message({ type: 'Image', media: { ...media, isAiGenerated: true } }),
+    ]);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('AI-generated');
+  });
+
   it('renders no-selection, loading, empty, and load-error states', () => {
     const fixture = TestBed.createComponent(MessageTimeline);
     fixture.detectChanges();
@@ -185,12 +208,21 @@ describe('MessageTimeline', () => {
     const fixture = TestBed.createComponent(MessageTimeline);
     fixture.componentRef.setInput('activeConversationId', conversationId);
     fixture.componentRef.setInput('currentUserId', currentUserId);
-    fixture.componentRef.setInput('messages', [message({
-      sender: { userId: currentUserId, username: 'me', email: 'me@example.test' },
-      editedAt: '2026-07-18T10:01:00Z',
-      replyTo: { id: otherUserId, senderId: otherUserId, senderUsername: 'peer', text: 'Earlier', isDeleted: false, type: 'Text' },
-      receiptSummary: { recipientCount: 3, deliveredCount: 3, readCount: 2 },
-    })]);
+    fixture.componentRef.setInput('messages', [
+      message({
+        sender: { userId: currentUserId, username: 'me', email: 'me@example.test' },
+        editedAt: '2026-07-18T10:01:00Z',
+        replyTo: {
+          id: otherUserId,
+          senderId: otherUserId,
+          senderUsername: 'peer',
+          text: 'Earlier',
+          isDeleted: false,
+          type: 'Text',
+        },
+        receiptSummary: { recipientCount: 3, deliveredCount: 3, readCount: 2 },
+      }),
+    ]);
     fixture.detectChanges();
     expect(text(fixture)).toContain('peer: Earlier');
     expect(text(fixture)).toContain('Edited');
@@ -199,7 +231,9 @@ describe('MessageTimeline', () => {
 
   it('offers reply for every message but edit and delete only for owned mutable messages', () => {
     const fixture = TestBed.createComponent(MessageTimeline);
-    const own = message({ sender: { userId: currentUserId, username: 'me', email: 'me@example.test' } });
+    const own = message({
+      sender: { userId: currentUserId, username: 'me', email: 'me@example.test' },
+    });
     const reply = vi.fn();
     const edit = vi.fn();
     const remove = vi.fn();
@@ -221,7 +255,9 @@ describe('MessageTimeline', () => {
 
   it('uses icon edit controls and saves with Enter while preserving Shift+Enter for a new line', () => {
     const fixture = TestBed.createComponent(MessageTimeline);
-    const own = message({ sender: { userId: currentUserId, username: 'me', email: 'me@example.test' } });
+    const own = message({
+      sender: { userId: currentUserId, username: 'me', email: 'me@example.test' },
+    });
     const submitted = vi.fn();
     const cancelled = vi.fn();
     fixture.componentInstance.editSubmitted.subscribe(submitted);
@@ -235,7 +271,11 @@ describe('MessageTimeline', () => {
 
     const element = fixture.nativeElement as HTMLElement;
     const textarea = element.querySelector<HTMLTextAreaElement>('textarea')!;
-    const shiftedEnter = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, cancelable: true });
+    const shiftedEnter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      shiftKey: true,
+      cancelable: true,
+    });
     textarea.dispatchEvent(shiftedEnter);
     expect(shiftedEnter.defaultPrevented).toBe(false);
     expect(submitted).not.toHaveBeenCalled();

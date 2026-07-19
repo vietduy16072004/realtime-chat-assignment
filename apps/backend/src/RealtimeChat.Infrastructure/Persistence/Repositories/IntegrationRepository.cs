@@ -155,7 +155,8 @@ public sealed class IntegrationRepository(RealtimeChatDbContext dbContext) : IIn
                         media.ContentType,
                         media.SizeBytes,
                         media.Width,
-                        media.Height),
+                        media.Height,
+                        media.Origin),
             },
             conversation.Type,
             conversation.Title);

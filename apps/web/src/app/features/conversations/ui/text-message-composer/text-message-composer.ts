@@ -29,6 +29,7 @@ export class TextMessageComposer {
   @Output() readonly draftChanged = new EventEmitter<string>();
   @Output() readonly submitted = new EventEmitter<string>();
   @Output() readonly imageSelected = new EventEmitter<File>();
+  @Output() readonly aiImageRequested = new EventEmitter<void>();
   @Output() readonly imageRemoved = new EventEmitter<void>();
   @Output() readonly imageSubmitted = new EventEmitter<string>();
   @Output() readonly errorDismissed = new EventEmitter<void>();
