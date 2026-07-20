@@ -6,21 +6,169 @@ Phase 5.3 adds a separate n8n automation that summarizes Realtime Chat activity 
 
 The import artifact is [realtime-chat-daily-summary.json](../automation/n8n/realtime-chat-daily-summary.json). It does not replace or modify the existing **Environment Smoke Test** or **Google Sheets Setup Test** workflows.
 
-## Data flow
+## Where are the n8n nodes?
+
+Reviewers have three complementary views of the same workflow:
+
+- **Importable source:** [realtime-chat-daily-summary.json](../automation/n8n/realtime-chat-daily-summary.json)
+- **Static canvas evidence:** [workflow screenshots](screenshots.md#n8n-workflow-automation) from `Images/n8n workflow/`
+- **Interactive canvas:** import the JSON into n8n 2.30.5 and open **Realtime Chat - Daily 24h Summary**
+
+GitHub can display and diff the JSON, but it cannot render an interactive n8n canvas. The repository artifact is intentionally inactive after import and contains credential names only; select the local Google Sheets credential before a manual run.
+
+## Full workflow node map
+
+This map follows the executable nodes and connections in the portable JSON. Validation and failure edges converge on the same sanitized run-log output.
 
 ```mermaid
-flowchart LR
-    PostgreSQL[(PostgreSQL chat data)] --> Integration[Backend Integration API]
-    Trigger[Manual or daily 08:00 trigger] --> Integration
-    Integration --> Group[Group messages by conversation]
-    Group --> ThreadAI[Ollama qwen3:4b thread summaries]
-    ThreadAI --> OverallAI[Ollama qwen3:4b overall summary]
-    OverallAI --> Sheets[Google Sheets]
-    OverallAI --> Report[UTF-8 HTML report]
-    Report --> Nginx[Local nginx report server]
+flowchart TD
+    subgraph Triggers
+        MT[Manual Trigger]
+        ST[Daily 08:00 Schedule]
+    end
+
+    subgraph Initialization
+        IW[Initialize Window]
+        CV{Config Valid?}
+    end
+
+    subgraph Data_Collection[Data Collection]
+        LC[List All Conversations]
+        NC[Normalize Conversations]
+        COV{Conversations Valid?}
+        LM[List Messages In Window]
+        NA[Normalize 24h Activity]
+        AV{Activity Valid?}
+        HC{Has Conversations?}
+    end
+
+    subgraph Thread_Summaries[Thread Summaries]
+        BP[Build Thread Prompts]
+        LOOP[Loop Over Threads]
+        NEED{Thread Needs Ollama?}
+        TO[Summarize Threads With Ollama]
+        NR[Normalize Thread Response]
+        ZM[Prepare Zero Message Summary]
+        NS[Normalize Thread Summaries]
+        TSV{Thread Summaries Valid?}
+        NONE[No Thread Summaries]
+    end
+
+    subgraph Overall_Summary[Overall Summary]
+        OP[Prepare Overall Prompt]
+        OO[Summarize Overall With Ollama]
+        FR[Finalize Report]
+        OV{Overall Summary Valid?}
+    end
+
+    subgraph Outputs
+        HR{Has Thread Rows?}
+        SR[Split Thread Rows]
+        ATS[Append ThreadSummaries]
+        DR[Prepare Daily Row]
+        ADS[Append DailySummary]
+        RF[Prepare Report File]
+        WH[Write HTML Report]
+        DONE[Prepare Completed Run]
+        RUNS[Append WorkflowRuns]
+    end
+
+    subgraph Failure_Handling[Failure Handling]
+        FAIL[Prepare Failed Run]
+    end
+
+    MT --> IW
+    ST --> IW
+    IW --> CV
+    CV -->|valid| LC
+    CV -. invalid .-> FAIL
+    LC --> NC --> COV
+    COV -->|valid| LM
+    COV -. invalid .-> FAIL
+    LM --> NA --> AV
+    AV -->|valid| HC
+    AV -. invalid .-> FAIL
+    HC -->|yes| BP --> LOOP
+    HC -->|no| NONE --> OP
+    LOOP -->|next item| NEED
+    NEED -->|yes| TO --> NR --> LOOP
+    NEED -->|no| ZM --> LOOP
+    LOOP -->|done| NS --> TSV
+    TSV -->|valid| OP
+    TSV -. invalid .-> FAIL
+    OP --> OO --> FR --> OV
+    OV -->|valid| HR
+    OV -. invalid .-> FAIL
+    HR -->|yes| SR --> ATS --> DR
+    HR -->|no| DR
+    DR --> ADS --> RF --> WH --> DONE --> RUNS
+    FAIL --> RUNS
 ```
 
 All external calls are made by n8n HTTP Request nodes. Code nodes only validate and transform data because the n8n Code sandbox has no network access.
+
+## Workflow node inventory
+
+The portable workflow contains **34 executable nodes**, **5 Sticky Notes**, **42 connection edges**, **2 triggers**, **3 Google Sheets nodes**, **2 Ollama HTTP Request nodes**, and **15 Code nodes**. Counts are calculated from the current JSON; Sticky Notes are excluded from the executable-node total.
+
+<details>
+<summary><strong>View the complete workflow node inventory</strong></summary>
+
+| Stage | Node name | Node type | Purpose |
+| --- | --- | --- | --- |
+| Triggers | Manual Trigger | `n8n-nodes-base.manualTrigger` | Starts an explicit reviewer/developer run. |
+| Triggers | Daily 08:00 Schedule | `n8n-nodes-base.scheduleTrigger` | Starts the daily run in the workflow timezone. |
+| Initialization | Initialize Window | `n8n-nodes-base.code` | Fixes run timestamps, the 24-hour UTC window, configuration, and safe run state. |
+| Initialization | Config Valid? | `n8n-nodes-base.if` | Routes missing/invalid configuration to sanitized failure logging. |
+| Data collection | List All Conversations | `n8n-nodes-base.httpRequest` | Pages through the Integration API conversation list. |
+| Data collection | Normalize Conversations | `n8n-nodes-base.code` | Validates and aggregates opaque-cursor conversation pages. |
+| Data collection | Conversations Valid? | `n8n-nodes-base.if` | Stops invalid conversation responses before message retrieval. |
+| Data collection | List Messages In Window | `n8n-nodes-base.httpRequest` | Pages through messages for the fixed UTC window. |
+| Data collection | Normalize 24h Activity | `n8n-nodes-base.code` | Validates pages and groups safe message projections by conversation. |
+| Data collection | Activity Valid? | `n8n-nodes-base.if` | Routes invalid activity data to the failure branch. |
+| Data collection | Has Conversations? | `n8n-nodes-base.if` | Selects normal thread work or the empty-run summary path. |
+| Thread summaries | Build Thread Prompts | `n8n-nodes-base.code` | Creates one concise Vietnamese prompt/work item per conversation. |
+| Thread summaries | Loop Over Threads | `n8n-nodes-base.splitInBatches` | Processes work items sequentially with batch size 1. |
+| Thread summaries | Thread Needs Ollama? | `n8n-nodes-base.if` | Bypasses Ollama for zero-message conversations. |
+| Thread summaries | Summarize Threads With Ollama | `n8n-nodes-base.httpRequest` | Calls `/api/chat` for one thread summary. |
+| Thread summaries | Normalize Thread Response | `n8n-nodes-base.code` | Removes thinking output and returns a safe thread result. |
+| Thread summaries | Prepare Zero Message Summary | `n8n-nodes-base.code` | Produces the deterministic empty-thread summary. |
+| Thread summaries | Normalize Thread Summaries | `n8n-nodes-base.code` | Collects loop results and preserves safe warnings. |
+| Thread summaries | Thread Summaries Valid? | `n8n-nodes-base.if` | Validates the complete thread-summary collection. |
+| Thread summaries | No Thread Summaries | `n8n-nodes-base.code` | Creates a valid empty collection when no conversations exist. |
+| Overall summary | Prepare Overall Prompt | `n8n-nodes-base.code` | Builds totals and the overall Vietnamese summary prompt. |
+| Overall summary | Summarize Overall With Ollama | `n8n-nodes-base.httpRequest` | Calls `/api/chat` once for the overall 24-hour summary. |
+| Overall summary | Finalize Report | `n8n-nodes-base.code` | Normalizes the overall response and renders escaped HTML content. |
+| Overall summary | Overall Summary Valid? | `n8n-nodes-base.if` | Prevents invalid overall output from reaching success outputs. |
+| Outputs | Has Thread Rows? | `n8n-nodes-base.if` | Skips the per-thread append loop when no rows exist. |
+| Outputs | Split Thread Rows | `n8n-nodes-base.code` | Emits one item per `ThreadSummaries` row. |
+| Outputs | Append ThreadSummaries | `n8n-nodes-base.googleSheets` | Appends the per-conversation output schema. |
+| Outputs | Prepare Daily Row | `n8n-nodes-base.code` | Projects totals and report URL for `DailySummary`. |
+| Outputs | Append DailySummary | `n8n-nodes-base.googleSheets` | Appends one daily aggregate row. |
+| Outputs | Prepare Report File | `n8n-nodes-base.code` | Converts the escaped HTML into the file payload. |
+| Outputs | Write HTML Report | `n8n-nodes-base.readWriteFile` | Writes `/reports/index.html` for nginx. |
+| Outputs | Prepare Completed Run | `n8n-nodes-base.code` | Builds the successful `WorkflowRuns` audit row. |
+| Failure handling | Prepare Failed Run | `n8n-nodes-base.code` | Sanitizes a terminal error and builds the failed audit row. |
+| Outputs/failure | Append WorkflowRuns | `n8n-nodes-base.googleSheets` | Appends the single terminal success/failure row. |
+
+Sticky Notes in the canvas: **Workflow Overview**, **Ollama Processing**, **Outputs and Safety**, **Import and Validation**, and **Google Sheets Output**.
+
+</details>
+
+## How the workflow executes
+
+1. **Triggers:** **Manual Trigger** and **Daily 08:00 Schedule** both enter **Initialize Window**; the schedule uses `Asia/Ho_Chi_Minh`.
+2. **Fixed UTC window:** **Initialize Window** captures one `windowStart`/`windowEnd` pair exactly 24 hours apart and reuses it throughout the run.
+3. **Conversation pagination:** **List All Conversations** follows opaque cursors; **Normalize Conversations** aggregates pages before **Conversations Valid?** permits the next stage.
+4. **Message pagination and filtering:** **List Messages In Window** sends the fixed window and follows message cursors. **Normalize 24h Activity** validates the response and retains only safe in-window projections.
+5. **Grouping:** **Normalize 24h Activity** joins message activity to conversations, producing one canonical work record per conversation.
+6. **Zero-message conversations:** **Thread Needs Ollama?** routes empty threads to **Prepare Zero Message Summary**; an entirely empty conversation list uses **No Thread Summaries**.
+7. **Sequential Ollama processing:** **Loop Over Threads** has batch size 1. Active threads pass through **Summarize Threads With Ollama** and **Normalize Thread Response** before returning to the loop.
+8. **Collection:** the loop's done output enters **Normalize Thread Summaries** and **Thread Summaries Valid?**.
+9. **Overall summary:** **Prepare Overall Prompt**, **Summarize Overall With Ollama**, and **Finalize Report** calculate totals, normalize the model response, and prepare escaped HTML.
+10. **Google Sheets:** **Append ThreadSummaries**, **Append DailySummary**, and **Append WorkflowRuns** write their explicit portable schemas.
+11. **HTML report:** **Prepare Report File** and **Write HTML Report** publish `/reports/index.html` to the shared report volume.
+12. **Sanitized failure logging:** configuration, Integration API, thread-collection, or overall validation failures converge on **Prepare Failed Run**, then append one safe terminal row through **Append WorkflowRuns**.
 
 ## Authoritative Backend contract
 
@@ -74,6 +222,32 @@ The target spreadsheet must be shared with the service-account email configured 
 ## Runtime evidence
 
 Reviewers can inspect the generated `ThreadSummaries`, `DailySummary`, and `WorkflowRuns` rows through the [public read-only Google Sheets evidence](https://docs.google.com/spreadsheets/d/1cDGyZVVe_jo4JZi6PDkPe3ksoMnDZ1O3TjqEvgEbgSg/edit?usp=sharing). This link is evidence from the validated runtime; the workflow still uses `GOOGLE_SHEETS_SPREADSHEET_ID` rather than embedding a deployment identifier.
+
+## Canvas evidence
+
+<details>
+<summary><strong>View the n8n workflow canvas</strong></summary>
+<br/>
+<img
+  src="../Images/n8n%20workflow/n8n_Workflow1.png"
+  alt="Realtime Chat daily summary workflow in the n8n editor"
+  width="100%"
+/>
+<br/>
+<sub>The editor canvas shows the manual/scheduled flow, Integration API collection, sequential Ollama processing, outputs, and failure path.</sub>
+</details>
+
+<details>
+<summary><strong>View successful execution evidence</strong></summary>
+<br/>
+<img
+  src="../Images/n8n%20workflow/n8n_Workflow2.png"
+  alt="n8n execution history showing a successful Realtime Chat daily summary run"
+  width="100%"
+/>
+<br/>
+<sub>The execution history visibly records a completed successful local run.</sub>
+</details>
 
 ## Import and credential selection
 
@@ -146,6 +320,20 @@ The default local report URL is <http://localhost:8088>. `REPORT_PUBLIC_URL` is 
 
 Do not run `docker compose down -v`. It removes the named volumes containing n8n state.
 
+## Source-control approach
+
+The validated n8n 2.30.5 instance does not expose an Environments/Source Control capability through its public settings. No license, repository integration, deploy key, PAT, or instance setting was changed. This project therefore uses a portable Community-compatible workflow:
+
+```text
+n8n saved workflow
+  -> official CLI export to an ignored backup
+  -> remove runtime metadata and credential IDs
+  -> compare portable nodes/settings/connections
+  -> standard Git branch and Pull Request
+```
+
+The latest runtime export and repository JSON have equivalent portable `name`, `nodes`, `connections`, and `settings`. The repository artifact already omits credential IDs and runtime version/project metadata, so it remains the current source-controlled artifact without a formatting-only rewrite.
+
 ## Safe validation commands
 
 ```powershell
@@ -155,4 +343,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\test-n8n-chat
 
 The optional `-TestIntegrationApi` switch makes one authenticated `limit=1` request using environment variables from the current PowerShell process. It never prints the key or response content.
 
-Reviewer navigation: [Setup and run](setup-and-run.md) · [Testing](testing.md) · [Automation screenshots](screenshots.md#infrastructure-and-automation) · [Assignment traceability](assignment-traceability.md)
+Reviewer navigation: [Setup and run](setup-and-run.md) · [Testing](testing.md) · [Automation screenshots](screenshots.md#n8n-workflow-automation) · [Assignment traceability](assignment-traceability.md)
