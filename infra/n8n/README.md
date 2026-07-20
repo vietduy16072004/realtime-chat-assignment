@@ -1,62 +1,49 @@
-# n8n local
+# n8n local environment
 
-Môi trường này chạy hai container tách biệt:
+This Compose project runs three isolated services:
 
-- `n8n`: ứng dụng workflow automation.
-- `n8n-db`: PostgreSQL riêng, chỉ lưu dữ liệu nội bộ của n8n và không expose port 5432 ra máy host.
+- `n8n-db`: a private PostgreSQL database used only by n8n.
+- `n8n`: workflow automation at <http://localhost:5678> by default.
+- `report-server`: a lightweight nginx server for the generated HTML report at <http://localhost:8088> by default.
 
-Database `n8n` trong container hoàn toàn độc lập, không phải database `realtime_chat` và không sử dụng PostgreSQL native trên Windows.
+The named `n8n_db_data` and `n8n_data` volumes preserve workflows, credentials, execution metadata, and n8n database state. They are independent from the Realtime Chat PostgreSQL database.
 
-## Yêu cầu
+## Configuration
 
-Docker Desktop phải đang chạy trước khi dùng các lệnh bên dưới.
+Keep real values only in the Git-ignored `infra/n8n/.env` file. If that file already exists, add the new variables from `.env.example` without replacing the existing n8n database password or encryption key.
 
-## Khởi động
+The daily summary workflow requires:
 
-```powershell
-cd C:\Dev\RealtimeChat\infra\n8n
-docker compose up -d
-```
+- `CHAT_INTEGRATION_BASE_URL`
+- `CHAT_INTEGRATION_KEY`
+- `OLLAMA_BASE_URL`
+- `OLLAMA_MODEL`
+- `GOOGLE_SHEETS_SPREADSHEET_ID`
+- `REPORT_PUBLIC_URL`
 
-Xem trạng thái:
+`CHAT_INTEGRATION_BASE_URL` is resolved inside the n8n container. A Backend running on the Windows host normally uses `http://host.docker.internal:5157`; ensure the Backend listener is reachable from Docker rather than bound exclusively to a loopback interface.
 
-```powershell
-docker compose ps
-```
+## Start or update
 
-Xem log n8n:
-
-```powershell
-docker compose logs -f n8n
-```
-
-Dừng container:
+From the repository root:
 
 ```powershell
-docker compose stop
+docker compose --project-directory infra/n8n -f infra/n8n/compose.yml config --quiet
+docker compose --project-directory infra/n8n -f infra/n8n/compose.yml up -d
+docker compose --project-directory infra/n8n -f infra/n8n/compose.yml ps
 ```
 
-Chạy lại container đã dừng:
+Running `up -d` applies the new environment and report-server configuration while retaining the named volumes. Do not use `docker compose down -v`; it deletes n8n workflows, credentials, and database data.
+
+The n8n container writes only `/reports/index.html`. The same host directory is mounted read-only into nginx. Generated HTML is ignored by Git; only the empty directory marker is tracked.
+
+## Operations
 
 ```powershell
-docker compose start
+docker compose --project-directory infra/n8n -f infra/n8n/compose.yml logs -f n8n
+docker compose --project-directory infra/n8n -f infra/n8n/compose.yml logs -f report-server
+docker compose --project-directory infra/n8n -f infra/n8n/compose.yml stop
+docker compose --project-directory infra/n8n -f infra/n8n/compose.yml start
 ```
 
-Xóa container và network nhưng giữ nguyên dữ liệu trong named volumes:
-
-```powershell
-docker compose down
-```
-
-> Không chạy `docker compose down -v` nếu chưa muốn xóa toàn bộ workflow, credentials và dữ liệu n8n.
-
-## Truy cập
-
-Port hiện được chọn là `5678`, vì vậy URL là <http://localhost:5678>. URL luôn dựa trên `N8N_HOST_PORT` trong file `.env`; nếu đổi port, hãy dùng `http://localhost:<N8N_HOST_PORT>`.
-
-Trong lần mở đầu tiên, làm theo màn hình thiết lập của n8n để tạo owner account. Hãy dùng thông tin đăng nhập mạnh và lưu trữ an toàn.
-
-## File môi trường
-
-- `.env` chứa secret local, được Git ignore và không được commit.
-- `.env.example` chỉ là file mẫu để commit; không chứa secret thật.
+See [the Phase 5.3 workflow guide](../../docs/n8n-chat-summary-workflow.md) before importing or activating the workflow.
