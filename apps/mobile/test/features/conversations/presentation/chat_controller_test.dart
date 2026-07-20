@@ -251,6 +251,64 @@ void main() {
   );
 
   test(
+    'assistant realtime updates do not duplicate membership or system messages',
+    () async {
+      await controller.initialize(userId);
+      await controller.selectConversation(conversationId);
+      final assistant = member(
+        thirdId,
+        'ChatGPT Assistant',
+        isAiAssistant: true,
+      );
+      final updated = detail(members: [...detail().activeMembers, assistant]);
+      final system = message(
+        id: thirdId,
+        senderId: thirdId,
+        type: MessageType.system,
+        text: 'ChatGPT Assistant joined the group.',
+        timestamp: createdAt.add(const Duration(minutes: 1)),
+        isAiAssistant: true,
+      );
+      final conversationEvent = ChatRealtimeEvent(
+        name: 'conversation.updated',
+        conversationId: conversationId,
+        conversation: updated,
+      );
+      final messageEvent = ChatRealtimeEvent(
+        name: 'message.created',
+        conversationId: conversationId,
+        messageId: system.id,
+        senderUserId: thirdId,
+        message: system,
+      );
+
+      realtime.eventController.add(conversationEvent);
+      realtime.eventController.add(conversationEvent);
+      realtime.eventController.add(messageEvent);
+      realtime.eventController.add(messageEvent);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        controller.selectedConversation!.activeMembers.where(
+          (item) => item.userId == thirdId,
+        ),
+        hasLength(1),
+      );
+      expect(
+        controller.messages.where((item) => item.id == system.id),
+        hasLength(1),
+      );
+      expect(
+        controller.messages
+            .singleWhere((item) => item.id == system.id)
+            .sender
+            .isAiAssistant,
+        isTrue,
+      );
+    },
+  );
+
+  test(
     'inactive realtime increments unread and reorders conversation preview',
     () async {
       const inactiveId = '88888888-8888-4888-8888-888888888888';

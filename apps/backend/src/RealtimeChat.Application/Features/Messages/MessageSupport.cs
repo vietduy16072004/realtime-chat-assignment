@@ -50,7 +50,10 @@ internal static class MessageSupport
             model.ConversationId,
             model.ClientMessageId,
             model.Type.ToString(),
-            new MessageSenderResponse(model.SenderId, model.SenderUsername, model.SenderEmail),
+            new MessageSenderResponse(model.SenderId, model.SenderUsername, model.SenderEmail)
+            {
+                IsAiAssistant = model.IsAiAssistant,
+            },
             model.DeletedAt.HasValue ? null : model.Text,
             model.ReplyTo is null
                 ? null

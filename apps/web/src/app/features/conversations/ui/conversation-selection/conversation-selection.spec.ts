@@ -537,6 +537,46 @@ describe('ConversationSelection', () => {
   });
 });
 
+describe('ConversationSelection AI Assistant presentation', () => {
+  it('shows the active chip, information dialog, robot member badge, and preserved role', async () => {
+    await TestBed.configureTestingModule({ imports: [ConversationSelection] }).compileComponents();
+    const fixture = TestBed.createComponent(ConversationSelection);
+    const assistantConversation: ConversationSummary = {
+      ...groupConversation,
+      activeMembers: [
+        ...groupConversation.activeMembers,
+        {
+          userId: '00000000-0000-0000-0000-000000000699',
+          username: 'ChatGPT Assistant',
+          email: 'assistant@example.test',
+          role: 'Member',
+          joinedAt: '2026-07-20T00:00:00Z',
+          isAiAssistant: true,
+        },
+      ],
+    };
+    fixture.componentRef.setInput('selectedConversationId', assistantConversation.id);
+    fixture.componentRef.setInput('conversation', assistantConversation);
+    fixture.componentRef.setInput('currentUserId', currentUserId);
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    const chip = element.querySelector<HTMLButtonElement>('.selection__ai-chip')!;
+    expect(chip.textContent).toContain('AI Assistant active');
+    chip.click();
+    fixture.detectChanges();
+    expect(element.querySelector('.selection__ai-information')?.textContent).toContain(
+      'authorized MCP client',
+    );
+
+    element.querySelector<HTMLButtonElement>('.selection__information-button')!.click();
+    fixture.detectChanges();
+    const assistantRow = element.querySelector('[aria-label="AI Assistant: ChatGPT Assistant"]')!;
+    expect(assistantRow.textContent).toContain('AI Assistant');
+    expect(assistantRow.textContent).toContain('Member');
+  });
+});
+
 function findButtonByAccessibleName(
   element: HTMLElement,
   accessibleName: string,

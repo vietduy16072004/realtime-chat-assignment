@@ -6,7 +6,14 @@
   (click)="selectedConversation.emit(conversation.id)"
 >
   <span class="conversation-item__content">
-    <span class="conversation-item__title">{{ title() }}</span>
+    <span class="conversation-item__title">
+      {{ title() }}
+      @if (hasAiAssistant()) {
+        <span class="conversation-item__ai" aria-label="AI Assistant active" title="AI Assistant active">
+          <span aria-hidden="true">&#129302;</span>
+        </span>
+      }
+    </span>
     <span class="conversation-item__preview">{{ preview() }}</span>
   </span>
   <span class="conversation-item__meta">

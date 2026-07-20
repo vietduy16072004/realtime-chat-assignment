@@ -1,10 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using RealtimeChat.Application.Abstractions.Persistence;
 using RealtimeChat.Domain.Chat;
+using RealtimeChat.Infrastructure.Configuration;
 
 namespace RealtimeChat.Infrastructure.Persistence.Repositories;
 
-public sealed class MessageRepository(RealtimeChatDbContext dbContext) : IMessageRepository
+public sealed class MessageRepository(
+    RealtimeChatDbContext dbContext,
+    ChatAssistantOptions? chatAssistant = null) : IMessageRepository
 {
     public Task<Message?> GetBySenderAndClientMessageIdAsync(
         Guid senderId,
@@ -112,6 +115,9 @@ public sealed class MessageRepository(RealtimeChatDbContext dbContext) : IMessag
                     && member.UserId == receipt.UserId
                     && member.LeftAt == null)))
         {
+            IsAiAssistant = chatAssistant != null
+                && chatAssistant.UserId.HasValue
+                && message.SenderId == chatAssistant.UserId.Value,
             Media = message.DeletedAt != null || media == null || media.DeletedAt != null
                 ? null
                 : new MessageMediaReadModel(

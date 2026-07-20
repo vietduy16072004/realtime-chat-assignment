@@ -128,7 +128,22 @@ final class _ConversationList extends StatelessWidget {
                           : Icons.person_outline,
                     ),
                   ),
-                  title: Text(item.displayTitle(chat.currentUserId ?? '')),
+                  title: Row(
+                    children: [
+                      Expanded(
+                        child: Text(item.displayTitle(chat.currentUserId ?? '')),
+                      ),
+                      if (item.hasAiAssistant)
+                        const Tooltip(
+                          message: 'AI Assistant active',
+                          child: Icon(
+                            Icons.smart_toy_outlined,
+                            size: 18,
+                            semanticLabel: 'AI Assistant active',
+                          ),
+                        ),
+                    ],
+                  ),
                   subtitle: Text(_lastMessageLabel(item.lastMessage)),
                   trailing: item.unreadCount > 0
                       ? Badge(label: Text('${item.unreadCount}'))

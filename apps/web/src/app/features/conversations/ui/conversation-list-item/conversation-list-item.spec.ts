@@ -113,3 +113,23 @@ describe('ConversationListItem', () => {
     );
   });
 });
+
+describe('ConversationListItem AI Assistant presentation', () => {
+  it('shows an AI indicator only for groups containing an assistant member', async () => {
+    await TestBed.configureTestingModule({ imports: [ConversationListItem] }).compileComponents();
+    const fixture = TestBed.createComponent(ConversationListItem);
+    fixture.componentRef.setInput('currentUserId', currentUserId);
+    fixture.componentRef.setInput('conversation', {
+      ...conversation,
+      type: 'Group',
+      title: 'AI team',
+      activeMembers: [{ ...conversation.activeMembers[0], isAiAssistant: true }],
+    });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[aria-label="AI Assistant active"]')).toBeTruthy();
+
+    fixture.componentRef.setInput('conversation', { ...conversation, type: 'Group', title: 'People' });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[aria-label="AI Assistant active"]')).toBeNull();
+  });
+});

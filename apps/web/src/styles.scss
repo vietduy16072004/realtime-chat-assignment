@@ -37,6 +37,27 @@
   background: var(--color-background);
 }
 
+.selection__ai-chip,
+.selection__ai-badge {
+  background: #e8efff;
+  border: 1px solid #9cb5ef;
+  border-radius: 999px;
+  color: #24468e;
+  font-weight: 700;
+  padding: 0.25rem 0.5rem;
+}
+
+.selection__ai-information {
+  border: 1px solid #9cb5ef;
+  border-radius: var(--radius-md);
+  margin: var(--space-2) var(--space-4);
+  padding: var(--space-3);
+}
+
+.selection__ai-information > button {
+  float: right;
+}
+
 *,
 *::before,
 *::after {

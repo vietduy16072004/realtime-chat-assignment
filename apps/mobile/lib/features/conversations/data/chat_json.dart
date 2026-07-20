@@ -48,6 +48,7 @@ ConversationMember parseMember(Object? value) {
     email: _string(json, 'email'),
     role: _role(json['role']),
     joinedAt: _date(json, 'joinedAt'),
+    isAiAssistant: _optionalBool(json['isAiAssistant']) ?? false,
   );
 }
 
@@ -86,6 +87,7 @@ ChatMessage parseMessage(Object? value) {
       userId: _id(sender, 'userId'),
       username: _string(sender, 'username'),
       email: _string(sender, 'email'),
+      isAiAssistant: _optionalBool(sender['isAiAssistant']) ?? false,
     ),
     text: _optionalString(json['text']),
     replyTo: json['replyTo'] == null ? null : _parseReply(json['replyTo']),

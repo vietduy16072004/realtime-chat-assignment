@@ -386,3 +386,40 @@ describe('MessageTimeline', () => {
 function text(fixture: ComponentFixture<MessageTimeline>): string {
   return (fixture.nativeElement as HTMLElement).textContent ?? '';
 }
+
+describe('MessageTimeline AI Assistant presentation', () => {
+  it('marks assistant messages and assistant join system messages without changing content', () => {
+    const fixture = TestBed.createComponent(MessageTimeline);
+    fixture.componentRef.setInput('activeConversationId', conversationId);
+    fixture.componentRef.setInput('messages', [
+      message({
+        sender: {
+          userId: otherUserId,
+          username: 'ChatGPT Assistant',
+          email: 'assistant@example.test',
+          isAiAssistant: true,
+        },
+        text: 'Helpful response',
+      }),
+      message({
+        id: '00000000-0000-0000-0000-000000000599',
+        type: 'System',
+        sender: {
+          userId: otherUserId,
+          username: 'ChatGPT Assistant',
+          email: 'assistant@example.test',
+          isAiAssistant: true,
+        },
+        text: 'ChatGPT Assistant joined the group.',
+      }),
+    ]);
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.timeline__ai-badge')?.textContent).toContain('AI');
+    expect(element.querySelector('.timeline__message--ai-system')?.textContent).toContain(
+      'ChatGPT Assistant joined the group.',
+    );
+    expect(element.querySelector('.timeline__message--ai-system .timeline__ai-icon')).toBeTruthy();
+  });
+});

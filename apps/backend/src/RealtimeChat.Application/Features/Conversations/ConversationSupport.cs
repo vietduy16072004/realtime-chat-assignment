@@ -75,11 +75,17 @@ internal static class ConversationSupport
                     model.LastMessage.Type.ToString(),
                     model.LastMessage.IsDeleted ? null : model.LastMessage.Text,
                     model.LastMessage.CreatedAt,
-                    model.LastMessage.IsDeleted),
+                    model.LastMessage.IsDeleted)
+                {
+                    IsAiAssistant = model.LastMessage.IsAiAssistant,
+                },
             model.UnreadCount);
 
     private static ConversationMemberResponse ToMember(ConversationMemberReadModel member) =>
-        new(member.UserId, member.Username, member.Email, member.Role.ToString(), member.JoinedAt);
+        new(member.UserId, member.Username, member.Email, member.Role.ToString(), member.JoinedAt)
+        {
+            IsAiAssistant = member.IsAiAssistant,
+        };
 }
 
 internal static class GroupAuthorization

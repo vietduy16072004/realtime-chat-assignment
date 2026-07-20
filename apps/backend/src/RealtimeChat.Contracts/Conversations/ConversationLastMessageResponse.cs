@@ -7,4 +7,7 @@ public sealed record ConversationLastMessageResponse(
     string Type,
     string? Text,
     DateTimeOffset CreatedAt,
-    bool IsDeleted);
+    bool IsDeleted)
+{
+    public bool IsAiAssistant { get; init; }
+}

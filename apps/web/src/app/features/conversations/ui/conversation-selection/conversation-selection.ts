@@ -85,6 +85,7 @@ export class ConversationSelection implements OnChanges {
   @Output() readonly renameGroup = new EventEmitter<string>();
 
   readonly informationOpen = signal(false);
+  readonly aiInformationOpen = signal(false);
   readonly addingMemberOpen = signal(false);
   readonly renamingOpen = signal(false);
   readonly renameDraft = signal('');
@@ -99,6 +100,7 @@ export class ConversationSelection implements OnChanges {
     if (selectedIdChange && !selectedIdChange.firstChange) {
       this.closeRename(true, false);
       this.closeInformation(false);
+      this.aiInformationOpen.set(false);
     }
     if (changes['conversation'] && !this.canAddMembers()) {
       this.closeAddMemberSearch();
@@ -141,6 +143,10 @@ export class ConversationSelection implements OnChanges {
     if (this.confirmation()) {
       return;
     }
+    if (this.aiInformationOpen()) {
+      this.aiInformationOpen.set(false);
+      return;
+    }
     this.closeInformation();
   }
 
@@ -173,6 +179,15 @@ export class ConversationSelection implements OnChanges {
 
   memberRoleLabel(member: ConversationMember): string {
     return getConversationMemberRoleLabel(member.role);
+  }
+
+  hasAiAssistant(): boolean {
+    return this.conversation?.type === 'Group' &&
+      this.conversation.activeMembers.some((member) => member.isAiAssistant === true);
+  }
+
+  toggleAiInformation(): void {
+    this.aiInformationOpen.update((open) => !open);
   }
 
   canAddMembers(): boolean {

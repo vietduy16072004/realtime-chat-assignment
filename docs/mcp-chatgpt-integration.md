@@ -1,6 +1,8 @@
 # ChatGPT MCP integration
 
 Phase 5.2 exposes authoritative Realtime Chat data through a remote Model Context Protocol server.
+For the reviewer-oriented natural-language workflow, UI presentation, security boundary, and
+deployment status, see [MCP end-user flow and AI Assistant UI](mcp-user-flow-and-ui.md).
 The MCP process never accesses PostgreSQL or MinIO and does not call OpenAI. Its only data path is:
 
 ```text
@@ -79,6 +81,10 @@ Use HTTPS for every remote deployment. ChatGPT cannot connect directly to a loca
 
 ### Local Development launcher (Windows PowerShell 5.1)
 
+These PowerShell scripts are developer smoke-test and local-development utilities. Final users do
+not run them; they interact in natural language through ChatGPT or another authorized MCP client,
+which discovers and invokes the tools.
+
 The local launcher starts Backend and MCP together, generates two different cryptographically random
 credentials on first run, and stores them with the bot user UUID in the Git-ignored
 `.local/mcp-local.json` file. It passes credentials only to the appropriate child processes, writes
@@ -128,6 +134,20 @@ Example prompts:
 - “Show all chat conversations.”
 - “Summarize the conversation with ID …”
 - “Join the group conversation with ID …”
+
+## AI Assistant presentation in Web and Mobile
+
+MCP operations are invoked only by an authorized external MCP client. When the configured assistant
+joins a group or sends a message, the Backend marks its public member and sender DTOs with the
+non-sensitive `isAiAssistant` boolean. Angular Web and Flutter Mobile use that marker to display the
+assistant badge and robot avatar, group-row robot indicator, active chip and information dialog,
+message marker, and distinct persisted join system message. SignalR notifications cause both clients
+to refresh canonical REST state without a page refresh, and duplicate events are coalesced.
+
+Web and Mobile contain no MCP bearer token, Integration Key, or direct MCP/Integration API client.
+The AI Assistant indicator and its information dialog are presentation-only and never invoke an MCP
+tool. Existing REST responses remain authoritative, while SignalR notifications trigger the normal
+deduplicated state reconciliation.
 
 ## ChatGPT runtime limitations
 

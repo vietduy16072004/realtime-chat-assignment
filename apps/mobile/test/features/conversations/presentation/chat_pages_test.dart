@@ -15,6 +15,91 @@ import '../../../support/auth_fakes.dart';
 import '../../../support/chat_fakes.dart';
 
 void main() {
+  testWidgets(
+    'AI assistant presentation appears across list, header, members and messages',
+    (tester) async {
+      final authRepository = FakeAuthRepository()..restoredUser = testUser;
+      final session = SessionController(authRepository);
+      await session.restore();
+      final assistant = member(
+        thirdId,
+        'ChatGPT Assistant',
+        isAiAssistant: true,
+      );
+      final members = [
+        member(userId, 'alice', role: ConversationRole.owner),
+        assistant,
+      ];
+      final repository = FakeChatRepository()
+        ..conversations = [summary(members: members)]
+        ..conversation = detail(members: members)
+        ..page = MessagePage(
+          items: [
+            message(
+              senderId: thirdId,
+              text: 'Helpful response',
+              isAiAssistant: true,
+            ),
+            message(
+              id: sentMessageId,
+              senderId: thirdId,
+              type: MessageType.system,
+              text: 'ChatGPT Assistant joined the group.',
+              isAiAssistant: true,
+            ),
+          ],
+          nextCursor: null,
+          hasMore: false,
+        );
+      final chat = ChatController(
+        repository: repository,
+        realtime: FakeRealtime(),
+        imagePicker: FakePicker(),
+      );
+      await chat.initialize(testUser.id);
+      addTearDown(session.dispose);
+      addTearDown(chat.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionControllerProvider.overrideWithValue(session),
+            chatControllerProvider.overrideWithValue(chat),
+          ],
+          child: const MaterialApp(home: AuthenticatedShell()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('AI Assistant active'), findsOneWidget);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionControllerProvider.overrideWithValue(session),
+            chatControllerProvider.overrideWithValue(chat),
+          ],
+          child: const MaterialApp(
+            home: ChatPage(conversationId: conversationId),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('AI Assistant active'), findsOneWidget);
+      await tester.tap(find.text('AI Assistant active'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('authorized MCP client'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Helpful response'), findsOneWidget);
+      expect(find.text('ChatGPT Assistant joined the group.'), findsOneWidget);
+      await tester.tap(find.byTooltip('Conversation information'));
+      await tester.pumpAndSettle();
+      expect(find.text('AI Assistant'), findsWidgets);
+      expect(find.byIcon(Icons.smart_toy_outlined), findsWidgets);
+    },
+  );
+
   testWidgets('conversation list renders REST state and creation action', (
     tester,
   ) async {

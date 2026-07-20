@@ -13,6 +13,7 @@ using RealtimeChat.Application.Abstractions.Health;
 using RealtimeChat.Infrastructure.Health;
 using RealtimeChat.Application.Abstractions.Ai;
 using RealtimeChat.Infrastructure.Ai;
+using RealtimeChat.Infrastructure.Configuration;
 
 namespace RealtimeChat.Infrastructure;
 
@@ -37,6 +38,7 @@ public static class DependencyInjection
                 npgsql => npgsql.MigrationsAssembly(typeof(RealtimeChatDbContext).Assembly.FullName)));
 
         services.AddSingleton(jwtOptions);
+        services.AddSingleton(ChatAssistantOptions.FromConfiguration(configuration));
         services.AddSingleton<IPasswordHashingService, IdentityPasswordHashingService>();
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.AddSingleton<IRefreshTokenService, RefreshTokenService>();

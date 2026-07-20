@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\RealtimeChat.Contracts\RealtimeChat.Contracts.csproj" />
     <ProjectReference Include="..\RealtimeChat.Domain\RealtimeChat.Domain.csproj" />
+    <InternalsVisibleTo Include="RealtimeChat.Application.Tests" />
   </ItemGroup>
 
   <PropertyGroup>
