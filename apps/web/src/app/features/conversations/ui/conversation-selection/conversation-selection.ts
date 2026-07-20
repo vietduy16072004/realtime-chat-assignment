@@ -16,10 +16,7 @@ import {
   ConversationsFeatureError,
   GroupManagementOperationType,
 } from '../../data-access/conversations.facade';
-import {
-  ConversationMember,
-  ConversationSummary,
-} from '../../models/conversation.models';
+import { ConversationMember, ConversationSummary } from '../../models/conversation.models';
 import { normalizeConversationId } from '../../models/conversation-id';
 import {
   conversationDisplayTitle,
@@ -28,10 +25,7 @@ import {
   getCurrentUserConversationRole,
   getDisplayedConversationMembers,
 } from '../../presentation/conversation-display';
-import {
-  RealtimeConnectionState,
-  UserPresenceState,
-} from '../../realtime/chat-realtime.service';
+import { RealtimeConnectionState, UserPresenceState } from '../../realtime/chat-realtime.service';
 import { UserSearchResult } from '../../models/user-search.models';
 import { GroupMemberAdder } from '../group-member-adder/group-member-adder';
 import { GroupManagementConfirmation } from '../group-management-confirmation/group-management-confirmation';
@@ -89,6 +83,7 @@ export class ConversationSelection implements OnChanges {
   readonly addingMemberOpen = signal(false);
   readonly renamingOpen = signal(false);
   readonly renameDraft = signal('');
+  readonly memberMenuUserId = signal<string | null>(null);
   readonly confirmation = signal<{
     readonly type: GroupManagementOperationType;
     readonly target: ConversationMember | null;
@@ -103,6 +98,7 @@ export class ConversationSelection implements OnChanges {
       this.aiInformationOpen.set(false);
     }
     if (changes['conversation'] && !this.canAddMembers()) {
+      this.memberMenuUserId.set(null);
       this.closeAddMemberSearch();
       if (this.confirmation()?.type !== 'leave') {
         this.closeConfirmation(false);
@@ -129,6 +125,7 @@ export class ConversationSelection implements OnChanges {
     this.closeAddMemberSearch();
     this.closeConfirmation(false);
     this.closeRename(true);
+    this.memberMenuUserId.set(null);
     if (restoreFocus) {
       queueMicrotask(() => this.informationButton?.nativeElement.focus());
     }
@@ -136,6 +133,10 @@ export class ConversationSelection implements OnChanges {
 
   @HostListener('document:keydown.escape')
   closeInformationOnEscape(): void {
+    if (this.memberMenuUserId() !== null) {
+      this.memberMenuUserId.set(null);
+      return;
+    }
     if (this.renamingOpen()) {
       this.closeRename();
       return;
@@ -182,8 +183,10 @@ export class ConversationSelection implements OnChanges {
   }
 
   hasAiAssistant(): boolean {
-    return this.conversation?.type === 'Group' &&
-      this.conversation.activeMembers.some((member) => member.isAiAssistant === true);
+    return (
+      this.conversation?.type === 'Group' &&
+      this.conversation.activeMembers.some((member) => member.isAiAssistant === true)
+    );
   }
 
   toggleAiInformation(): void {
@@ -263,6 +266,22 @@ export class ConversationSelection implements OnChanges {
     return this.canAddMembers() && member.role === 'Member';
   }
 
+  isMemberMenuOpen(member: ConversationMember): boolean {
+    return this.memberMenuUserId() === normalizeConversationId(member.userId);
+  }
+
+  toggleMemberMenu(member: ConversationMember, event: Event): void {
+    event.stopPropagation();
+    if (!this.canManageMember(member)) return;
+    const userId = normalizeConversationId(member.userId);
+    this.memberMenuUserId.update((openUserId) => (openUserId === userId ? null : userId));
+  }
+
+  @HostListener('document:click')
+  closeMemberMenu(): void {
+    this.memberMenuUserId.set(null);
+  }
+
   openConfirmation(
     type: GroupManagementOperationType,
     target: ConversationMember | null,
@@ -270,9 +289,12 @@ export class ConversationSelection implements OnChanges {
   ): void {
     if (type !== 'leave' && (!target || !this.canManageMember(target))) return;
     if (type === 'leave' && this.currentUserRoleLabel() !== 'Member') return;
-    this.confirmationReturnFocus = event.currentTarget instanceof HTMLElement
-      ? event.currentTarget
-      : null;
+    this.memberMenuUserId.set(null);
+    const currentTarget = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    this.confirmationReturnFocus =
+      currentTarget
+        ?.closest('.selection__member-menu')
+        ?.querySelector<HTMLButtonElement>('.selection__member-menu-trigger') ?? currentTarget;
     this.confirmation.set({ type, target });
   }
 

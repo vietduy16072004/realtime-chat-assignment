@@ -23,6 +23,12 @@ describe('App', () => {
     setActiveConversationId: ReturnType<typeof vi.fn>;
     [key: string]: unknown;
   };
+  let authFacade: {
+    currentUser: ReturnType<typeof signal>;
+    isAuthenticated: ReturnType<typeof signal<boolean>>;
+    isBusy: ReturnType<typeof signal<boolean>>;
+    logout: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(async () => {
     conversationsFacade = {
@@ -81,6 +87,18 @@ describe('App', () => {
       clearSendError: vi.fn(),
       retryConnection: vi.fn(),
     };
+    authFacade = {
+      currentUser: signal({
+        id: '00000000-0000-0000-0000-000000000801',
+        username: 'user',
+        email: 'user@example.test',
+        status: 'Active',
+        createdAt: '2026-07-18T00:00:00Z',
+      }),
+      isAuthenticated: signal(true),
+      isBusy: signal(false),
+      logout: vi.fn(async () => undefined),
+    };
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
@@ -92,17 +110,7 @@ describe('App', () => {
         },
         {
           provide: AuthFacade,
-          useValue: {
-            currentUser: signal({
-              id: '00000000-0000-0000-0000-000000000801',
-              username: 'user',
-              email: 'user@example.test',
-              status: 'Active',
-              createdAt: '2026-07-18T00:00:00Z',
-            }),
-            isBusy: signal(false),
-            logout: vi.fn(async () => undefined),
-          },
+          useValue: authFacade,
         },
         {
           provide: ConversationsFacade,
@@ -136,6 +144,25 @@ describe('App', () => {
     expect(compiled.querySelector('h1')?.textContent).toContain('Realtime conversations');
   });
 
+  it('signs out from the icon in the global header', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    fixture.detectChanges();
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.shell__header [aria-label="Sign out"]',
+    );
+
+    expect(button).toBeTruthy();
+    expect(button!.textContent?.trim()).toBe('');
+    button!.click();
+    await fixture.whenStable();
+
+    expect(authFacade.logout).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith('/auth/login');
+  });
+
   it('redirects an unknown route to protected home', async () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);
@@ -165,11 +192,7 @@ describe('App', () => {
     expect(conversationsFacade.loadConversations).toHaveBeenCalledOnce();
   });
 
-  it.each([
-    'conversation-123',
-    'not-a-guid',
-    '00000000-0000-0000-0000-000000000000',
-  ])(
+  it.each(['conversation-123', 'not-a-guid', '00000000-0000-0000-0000-000000000000'])(
     'redirects an invalid conversation route to the unselected workspace: %s',
     async (invalidId) => {
       const fixture = TestBed.createComponent(App);

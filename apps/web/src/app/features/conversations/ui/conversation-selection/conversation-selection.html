@@ -50,30 +50,13 @@
         </button>
         <div class="selection__conversation-title">
           <p class="selection__eyebrow">{{ conversation.type }} conversation</p>
-          @if (renamingOpen()) {
-            <form class="selection__inline-rename" (submit)="submitRename($event)">
-              <label class="selection__visually-hidden" for="group-title-rename">Group name</label>
-              <input #renameInput id="group-title-rename" maxlength="200" [value]="renameDraft()" [disabled]="renameGroupLoading" (input)="onRenameInput($event)" />
-              <button class="selection__icon-button" type="button" aria-label="Cancel group rename" title="Cancel" [disabled]="renameGroupLoading" (click)="closeRename()">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-              </button>
-              <button class="selection__icon-button" type="submit" aria-label="Save group name" title="Save" [disabled]="renameGroupLoading || !renameDraft().trim()">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
-              </button>
-            </form>
-            @if (groupManagementError) { <p class="selection__error" role="alert">{{ groupManagementError.message }}</p> }
-          } @else {
-            <div class="selection__title-row">
-              <h2>{{ title() }}</h2>
-              @if (canAddMembers()) {
-                <button #renameButton class="selection__icon-button selection__rename-button" type="button" aria-label="Rename group" title="Rename group" (click)="openRename()">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20zM13.8 7.2l3 3" /></svg>
-                </button>
-              }
-            </div>
-          }
+          <h2>{{ title() }}</h2>
           @if (directPresenceLabel(); as presence) {
-            <span class="selection__presence" [class.selection__presence--online]="presence === 'Online'">{{ presence }}</span>
+            <span
+              class="selection__presence"
+              [class.selection__presence--online]="presence === 'Online'"
+              >{{ presence }}</span
+            >
           }
         </div>
       </div>
@@ -120,9 +103,18 @@
 
     @if (aiInformationOpen()) {
       <aside class="selection__ai-information" role="dialog" aria-label="About the AI Assistant">
-        <button type="button" aria-label="Close AI Assistant information" (click)="toggleAiInformation()">&times;</button>
+        <button
+          type="button"
+          aria-label="Close AI Assistant information"
+          (click)="toggleAiInformation()"
+        >
+          &times;
+        </button>
         <p><strong>AI Assistant</strong></p>
-        <p>This group includes an AI assistant connected through MCP. It can be used by an authorized MCP client to inspect conversations, summarize threads, and join group chats.</p>
+        <p>
+          This group includes an AI assistant connected through MCP. It can be used by an authorized
+          MCP client to inspect conversations, summarize threads, and join group chats.
+        </p>
       </aside>
     }
 
@@ -141,9 +133,71 @@
         aria-labelledby="conversation-information-title"
       >
         <header class="selection__information-header">
-          <div>
+          <div class="selection__information-title">
             <p class="selection__eyebrow">Conversation information</p>
-            <h2 id="conversation-information-title">{{ title() }}</h2>
+            @if (renamingOpen()) {
+              <form
+                id="conversation-information-title"
+                class="selection__inline-rename"
+                (submit)="submitRename($event)"
+              >
+                <label class="selection__visually-hidden" for="group-title-rename"
+                  >Group name</label
+                >
+                <input
+                  #renameInput
+                  id="group-title-rename"
+                  maxlength="200"
+                  [value]="renameDraft()"
+                  [disabled]="renameGroupLoading"
+                  (input)="onRenameInput($event)"
+                />
+                <button
+                  class="selection__icon-button"
+                  type="button"
+                  aria-label="Cancel group rename"
+                  title="Cancel"
+                  [disabled]="renameGroupLoading"
+                  (click)="closeRename()"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
+                <button
+                  class="selection__icon-button"
+                  type="submit"
+                  aria-label="Save group name"
+                  title="Save"
+                  [disabled]="renameGroupLoading || !renameDraft().trim()"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 12.5l4.2 4.2L19 7" />
+                  </svg>
+                </button>
+              </form>
+            } @else {
+              <div class="selection__title-row">
+                <h2 id="conversation-information-title">{{ title() }}</h2>
+                @if (canAddMembers()) {
+                  <button
+                    #renameButton
+                    class="selection__icon-button selection__rename-button"
+                    type="button"
+                    aria-label="Rename group"
+                    title="Rename group"
+                    (click)="openRename()"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20zM13.8 7.2l3 3" />
+                    </svg>
+                  </button>
+                }
+              </div>
+            }
+            @if (groupManagementError && renamingOpen()) {
+              <p class="selection__error" role="alert">{{ groupManagementError.message }}</p>
+            }
           </div>
           <button
             #informationClose
@@ -192,38 +246,86 @@
             <h3 id="conversation-members-title">Active members</h3>
             <ul>
               @for (member of displayedMembers(); track member.userId) {
-                <li [attr.aria-label]="member.isAiAssistant ? 'AI Assistant: ' + member.username : null">
+                <li
+                  [attr.aria-label]="
+                    member.isAiAssistant ? 'AI Assistant: ' + member.username : null
+                  "
+                >
                   <span class="selection__member-identity">
                     <strong>
-                      @if (member.isAiAssistant) { <span aria-hidden="true">&#129302;</span> }
+                      @if (member.isAiAssistant) {
+                        <span aria-hidden="true">&#129302;</span>
+                      }
                       {{ member.username }}
                     </strong>
                     @if (member.isAiAssistant) {
                       <span class="selection__ai-badge">AI Assistant</span>
                     }
                     <span>{{ member.email }}</span>
-                    <span class="selection__presence" [class.selection__presence--online]="presenceLabel(member) === 'Online'">
+                    <span
+                      class="selection__presence"
+                      [class.selection__presence--online]="presenceLabel(member) === 'Online'"
+                    >
                       {{ presenceLabel(member) }}
                     </span>
                   </span>
                   @if (conversation.type === 'Group') {
-                    <span class="selection__member-controls selection__header-actions">
+                    <div class="selection__member-controls selection__header-actions">
                       <span class="selection__member-role">{{ memberRoleLabel(member) }}</span>
                       @if (canManageMember(member)) {
-                        <button
-                          type="button"
-                          [attr.aria-label]="'Remove ' + member.username"
-                          [disabled]="removingUserId !== null || transferTargetUserId !== null"
-                          (click)="openConfirmation('remove', member, $event)"
-                        >Remove</button>
-                        <button
-                          type="button"
-                          [attr.aria-label]="'Transfer ownership to ' + member.username"
-                          [disabled]="removingUserId !== null || transferTargetUserId !== null"
-                          (click)="openConfirmation('transfer', member, $event)"
-                        >Transfer</button>
+                        <div class="selection__member-menu">
+                          <button
+                            class="selection__member-menu-trigger"
+                            type="button"
+                            [attr.aria-label]="'Manage ' + member.username"
+                            aria-haspopup="menu"
+                            [attr.aria-expanded]="isMemberMenuOpen(member)"
+                            [disabled]="removingUserId !== null || transferTargetUserId !== null"
+                            (click)="toggleMemberMenu(member, $event)"
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <circle cx="12" cy="5" r="1.8" />
+                              <circle cx="12" cy="12" r="1.8" />
+                              <circle cx="12" cy="19" r="1.8" />
+                            </svg>
+                          </button>
+                          @if (isMemberMenuOpen(member)) {
+                            <div
+                              class="selection__member-menu-options"
+                              role="menu"
+                              [attr.aria-label]="'Manage ' + member.username"
+                            >
+                              <button
+                                class="selection__member-menu-item selection__member-menu-item--remove"
+                                type="button"
+                                role="menuitem"
+                                [attr.aria-label]="'Remove ' + member.username"
+                                (click)="openConfirmation('remove', member, $event)"
+                              >
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" />
+                                </svg>
+                                Remove
+                              </button>
+                              <button
+                                class="selection__member-menu-item selection__member-menu-item--transfer"
+                                type="button"
+                                role="menuitem"
+                                [attr.aria-label]="'Transfer ownership to ' + member.username"
+                                (click)="openConfirmation('transfer', member, $event)"
+                              >
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <path
+                                    d="M15 7h5v5M20 7l-6 6M11 12a4 4 0 1 0-4 4M3 21a6 6 0 0 1 9-5.2"
+                                  />
+                                </svg>
+                                Transfer
+                              </button>
+                            </div>
+                          }
+                        </div>
                       }
-                    </span>
+                    </div>
                   }
                 </li>
               }
@@ -235,13 +337,16 @@
               <h3 id="leave-group-title">Leave group</h3>
               @if (currentUserRoleLabel() === 'Owner') {
                 <p>Transfer ownership before leaving this group.</p>
-                <button type="button" disabled>Leave group</button>
+                <button class="selection__leave-button" type="button" disabled>Leave group</button>
               } @else if (currentUserRoleLabel() === 'Member') {
                 <button
                   type="button"
+                  class="selection__leave-button"
                   [disabled]="leaveGroupLoading"
                   (click)="openConfirmation('leave', null, $event)"
-                >Leave group</button>
+                >
+                  Leave group
+                </button>
               }
             </section>
           }
