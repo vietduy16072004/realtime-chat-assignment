@@ -7,6 +7,7 @@ Realtime Chat is a production-style, cross-platform messaging assignment built w
 - [Assignment coverage](#assignment-coverage)
 - [Technology stack](#technology-stack)
 - [Architecture](#architecture-at-a-glance)
+- [n8n workflow](#n8n-automation-workflow)
 - [Visual preview](#visual-preview)
 - [Reviewer quick start](#reviewer-quick-start)
 - [Validation](#validation-snapshot)
@@ -69,6 +70,39 @@ flowchart LR
 
 Clients never access PostgreSQL, MinIO, provider credentials, or privileged Integration APIs directly. See the complete [architecture](docs/architecture.md) and [assignment traceability matrix](docs/assignment-traceability.md).
 
+## n8n Automation Workflow
+
+The importable n8n workflow is scheduled batch/pull automation rather than a per-message realtime hook. A **Manual Trigger** supports reviewer demos, while **Daily 08:00 Schedule** runs every day in `Asia/Ho_Chi_Minh`. Each run loads a fixed 24-hour chat window, produces concise Vietnamese thread and overall summaries with Ollama `qwen3:4b`, appends Google Sheets audit rows, and writes an escaped UTF-8 HTML report.
+
+```mermaid
+flowchart LR
+    A[Manual Trigger] --> C[Initialize Window]
+    B[Daily 08:00 Schedule] --> C
+    C --> D[List and normalize 24h activity]
+    D --> E[Build Thread Prompts]
+    E --> F[Loop Over Threads batch 1]
+    F --> G[Ollama or zero-message summary]
+    G --> H[Collect thread summaries]
+    H --> I[Ollama overall summary and report]
+    I --> J[Append thread and daily rows]
+    J --> K[Write HTML Report]
+    K --> L[Append WorkflowRuns]
+    C -. invalid configuration .-> X[Prepare Failed Run]
+    D -. invalid API data .-> X
+    H -. invalid summaries .-> X
+    I -. invalid overall result .-> X
+    X --> L
+```
+
+### Explore the workflow
+
+- [View the importable workflow JSON](automation/n8n/realtime-chat-daily-summary.json)
+- [Read the complete n8n setup and runtime guide](docs/n8n-chat-summary-workflow.md)
+- [View the workflow canvas screenshots](docs/screenshots.md#n8n-workflow-automation)
+- [Open the public Google Sheets output](https://docs.google.com/spreadsheets/d/1cDGyZVVe_jo4JZi6PDkPe3ksoMnDZ1O3TjqEvgEbgSg/edit?usp=sharing)
+
+GitHub displays the workflow as JSON. Import the JSON into n8n to inspect and run the interactive canvas.
+
 ## Visual preview
 
 | Angular Web | Flutter Mobile | n8n automation |
@@ -119,10 +153,6 @@ Main local endpoints:
 ## MCP integration summary
 
 `RealtimeChat.Mcp` exposes Streamable HTTP at `http://localhost:5183/mcp`. An authorized MCP client can discover `list_chat_conversations`, `get_chat_thread`, and `join_group_chat`. The MCP bearer token protects the protocol endpoint; a different Integration key protects MCP-to-Backend calls. Local health/smoke validation passed, while a public HTTPS address remains a deployment requirement. See the [MCP guide](docs/mcp-chatgpt-integration.md).
-
-## n8n automation summary
-
-The importable workflow runs manually or daily at 08:00 in `Asia/Ho_Chi_Minh`. It paginates conversations/threads, filters the last 24 hours, requests concise Vietnamese summaries from local Ollama, appends three Google Sheets record types, and publishes escaped UTF-8 HTML through local nginx. It is scheduled batch automation, not a per-message realtime workflow. See the [n8n guide](docs/n8n-chat-summary-workflow.md).
 
 ## Repository map
 

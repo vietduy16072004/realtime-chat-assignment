@@ -94,6 +94,8 @@ These 15 repository images are the canonical submission gallery. Expand each sec
 
 </details>
 
+## n8n Workflow Automation
+
 <details open>
 <summary><strong>n8n daily summary automation</strong></summary>
 <br/>
@@ -114,6 +116,9 @@ These 15 repository images are the canonical submission gallery. Expand each sec
 </table>
 
 </details>
+
+- [Inspect the importable workflow JSON](../automation/n8n/realtime-chat-daily-summary.json)
+- [Read the complete n8n workflow guide](n8n-chat-summary-workflow.md)
 
 ## External evidence
 

@@ -1,5 +1,7 @@
 # n8n local environment
 
+> **Repository layout:** `infra/n8n` contains Docker runtime infrastructure. The [importable workflow source](../../automation/n8n/realtime-chat-daily-summary.json) lives in `automation/n8n`, while the [complete workflow guide](../../docs/n8n-chat-summary-workflow.md) documents import, nodes, validation, and operation.
+
 This Compose project runs three isolated services:
 
 - `n8n-db`: a private PostgreSQL database used only by n8n.

@@ -150,6 +150,26 @@ docker compose ps
 
 The final local check passed Docker availability, Compose configuration, workflow JSON, Manual/Schedule triggers, `Asia/Ho_Chi_Minh`, daily 08:00 schedule, Google credential name, all required environment references and sheet columns, secret-pattern scan, n8n health, Ollama health, and installed `qwen3:4b`. All 15 workflow Code-node JavaScript bodies compiled successfully. The local report returned HTTP 200 at <http://localhost:8088>.
 
+### Portable workflow artifact validation
+
+The source-controlled [workflow JSON](../automation/n8n/realtime-chat-daily-summary.json) received focused validation without executing the workflow or changing the saved runtime:
+
+| Check | Result |
+| --- | --- |
+| JSON parse | PASS |
+| Isolated import into a disposable n8n 2.30.5 container | PASS — one workflow imported |
+| Runtime export comparison | PASS — portable nodes, parameters, settings, and connections equivalent |
+| Executable nodes | 34 |
+| Sticky Notes | 5 |
+| Connection edges | 42 |
+| Triggers / Google Sheets / Ollama request nodes | 2 / 3 / 2 |
+| Credential references | PASS — names only; zero credential ID fields |
+| Runtime metadata, executions, and pinned data | PASS — absent from portable artifact |
+| Manual runtime evidence | PASS — successful execution screenshot and public Sheets output |
+| Local HTML report | PASS — HTTP 200 |
+
+The comparison was made from an official n8n CLI export stored under ignored `.local/n8n-backups/`. The export was not staged, and **Environment Smoke Test** and **Google Sheets Setup Test** were not imported, executed, activated, or modified.
+
 Manual n8n verification:
 
 1. Import the workflow and select the Google credential on all Sheets nodes.
