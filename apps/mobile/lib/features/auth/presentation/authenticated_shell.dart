@@ -131,7 +131,9 @@ final class _ConversationList extends StatelessWidget {
                   title: Row(
                     children: [
                       Expanded(
-                        child: Text(item.displayTitle(chat.currentUserId ?? '')),
+                        child: Text(
+                          item.displayTitle(chat.currentUserId ?? ''),
+                        ),
                       ),
                       if (item.hasAiAssistant)
                         const Tooltip(
