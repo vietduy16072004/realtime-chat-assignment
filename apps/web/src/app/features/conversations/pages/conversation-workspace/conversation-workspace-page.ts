@@ -72,7 +72,6 @@ export class ConversationWorkspacePage implements OnInit {
   readonly composerMode = signal<ConversationComposerMode>('none');
   readonly directChatSearchOpen = computed(() => this.composerMode() === 'direct');
   readonly groupConversationComposerOpen = computed(() => this.composerMode() === 'group');
-  readonly logoutInFlight = signal(false);
   readonly aiImageDialogOpen = signal(false);
 
   ngOnInit(): void {
@@ -322,20 +321,6 @@ export class ConversationWorkspacePage implements OnInit {
   acceptAiImageMessage(message: ConversationMessage): void {
     this.messageState.acceptSentImage(message);
     this.aiImageDialogOpen.set(false);
-  }
-
-  async logout(): Promise<void> {
-    if (this.logoutInFlight()) {
-      return;
-    }
-
-    this.logoutInFlight.set(true);
-    try {
-      await this.auth.logout();
-      await this.router.navigateByUrl('/auth/login');
-    } finally {
-      this.logoutInFlight.set(false);
-    }
   }
 
   private async navigateToConversation(conversationId: string): Promise<boolean> {

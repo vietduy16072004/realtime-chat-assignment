@@ -4,10 +4,26 @@
       <span class="shell__mark" aria-hidden="true">RC</span>
       <span>Realtime Chat</span>
     </a>
-    <p class="shell__status">
-      <span aria-hidden="true"></span>
-      Secure web session
-    </p>
+    <div class="shell__actions">
+      <p class="shell__status">
+        <span aria-hidden="true"></span>
+        Secure web session
+      </p>
+      @if (auth.isAuthenticated()) {
+        <button
+          class="shell__logout"
+          type="button"
+          [attr.aria-label]="logoutInFlight() ? 'Signing out' : 'Sign out'"
+          [attr.title]="logoutInFlight() ? 'Signing out...' : 'Sign out'"
+          [disabled]="auth.isBusy() || logoutInFlight()"
+          (click)="logout()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M14 8l4 4-4 4M18 12H9" />
+          </svg>
+        </button>
+      }
+    </div>
   </header>
 
   <main class="shell__content" id="main-content">

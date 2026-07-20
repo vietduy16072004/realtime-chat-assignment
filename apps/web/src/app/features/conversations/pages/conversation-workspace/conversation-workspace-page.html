@@ -11,9 +11,6 @@
         Signed in as <strong>{{ auth.currentUser()?.username }}</strong>
       </p>
     </div>
-    <button type="button" (click)="logout()" [disabled]="auth.isBusy() || logoutInFlight()">
-      {{ auth.isBusy() || logoutInFlight() ? 'Signing out…' : 'Sign out' }}
-    </button>
   </header>
 
   <div class="workspace__grid">

@@ -1,11 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import {
-  ActivatedRoute,
-  convertToParamMap,
-  provideRouter,
-  Router,
-} from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { vi } from 'vitest';
 
@@ -111,7 +106,8 @@ function createFacadeFake() {
   const removingUserId = signal<string | null>(null);
   const transferTargetUserId = signal<string | null>(null);
   const leaveGroupLoading = signal(false);
-  const groupManagementError = signal<ReturnType<ConversationsFacade['groupManagementError']>>(null);
+  const groupManagementError =
+    signal<ReturnType<ConversationsFacade['groupManagementError']>>(null);
   const renameGroupLoading = signal(false);
 
   return {
@@ -283,11 +279,15 @@ describe('ConversationWorkspacePage', () => {
 
     fixture.componentInstance.openDirectChatSearch();
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-direct-chat-search')).toBeTruthy();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('app-direct-chat-search'),
+    ).toBeTruthy();
     fixture.componentInstance.closeDirectChatSearch();
     fixture.detectChanges();
     expect(facade.clearSearch).toHaveBeenCalledOnce();
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-direct-chat-search')).toBeNull();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('app-direct-chat-search'),
+    ).toBeNull();
   });
 
   it('moves focus into search and restores it to the opener when search closes', async () => {
@@ -296,8 +296,8 @@ describe('ConversationWorkspacePage', () => {
     const fixture = TestBed.createComponent(ConversationWorkspacePage);
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    const opener = Array.from(element.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
-      button.textContent?.includes('New chat'),
+    const opener = Array.from(element.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent?.includes('New chat'),
     )!;
 
     opener.focus();
@@ -317,8 +317,8 @@ describe('ConversationWorkspacePage', () => {
     const fixture = TestBed.createComponent(ConversationWorkspacePage);
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    const opener = Array.from(element.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
-      button.textContent?.includes('New group'),
+    const opener = Array.from(element.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent?.includes('New group'),
     )!;
 
     opener.focus();
@@ -376,7 +376,9 @@ describe('ConversationWorkspacePage', () => {
     fixture.detectChanges();
     facade.setSelectedConversationId.mockClear();
 
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.conversation-item')?.click();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('.conversation-item')
+      ?.click();
     expect(navigate).toHaveBeenCalledWith(['/app', 'conversations', summary.id]);
     expect(facade.setSelectedConversationId).not.toHaveBeenCalled();
   });
@@ -396,17 +398,25 @@ describe('ConversationWorkspacePage', () => {
     facade.selectedConversation.set(summary);
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('peer-user');
-    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Conversation timeline');
-    expect((fixture.nativeElement as HTMLElement).querySelector('.timeline--integrated')).toBeTruthy();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain(
+      'Conversation timeline',
+    );
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('.timeline--integrated'),
+    ).toBeTruthy();
     expect(
       (fixture.nativeElement as HTMLElement).querySelector('.selection__information-button'),
     ).toBeTruthy();
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-text-message-composer')).toBeTruthy();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('app-text-message-composer'),
+    ).toBeTruthy();
 
     facade.selectedConversation.set(null);
     facade.conversationsLoading.set(false);
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Conversation unavailable');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'Conversation unavailable',
+    );
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('syncing');
   });
 
@@ -430,11 +440,7 @@ describe('ConversationWorkspacePage', () => {
     fixture.detectChanges();
 
     expect(facade.createDirectConversation).toHaveBeenCalledWith(peer.id);
-    expect(navigate).toHaveBeenCalledWith([
-      '/app',
-      'conversations',
-      lowercaseConversationId,
-    ]);
+    expect(navigate).toHaveBeenCalledWith(['/app', 'conversations', lowercaseConversationId]);
     expect(facade.clearSearch).toHaveBeenCalledOnce();
     expect(fixture.componentInstance.directChatSearchOpen()).toBe(false);
   });
@@ -590,11 +596,7 @@ describe('ConversationWorkspacePage', () => {
     fixture.detectChanges();
 
     expect(facade.createGroupConversation).toHaveBeenCalledWith('Project team', [peer.id]);
-    expect(navigate).toHaveBeenCalledWith([
-      '/app',
-      'conversations',
-      lowercaseConversationId,
-    ]);
+    expect(navigate).toHaveBeenCalledWith(['/app', 'conversations', lowercaseConversationId]);
     expect(facade.clearSearch).toHaveBeenCalledOnce();
     expect(fixture.componentInstance.composerMode()).toBe('none');
   });
@@ -673,7 +675,11 @@ describe('ConversationWorkspacePage', () => {
   it('keeps search open for an API failure and shows only facade-safe error state', async () => {
     const facade = createFacadeFake();
     facade.createDirectConversation.mockImplementation(async () => {
-      facade.createDirectError.set({ message: 'Unable to start chat.', category: 'conflict', status: 409 });
+      facade.createDirectError.set({
+        message: 'Unable to start chat.',
+        category: 'conflict',
+        status: 409,
+      });
       throw new Error('raw transport detail');
     });
     await configure(facade);
@@ -700,56 +706,6 @@ describe('ConversationWorkspacePage', () => {
     await expect(fixture.componentInstance.startDirectChat(peer.id)).resolves.toBeUndefined();
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('operation-cancelled');
-  });
-
-  it('logs out through AuthFacade and preserves the existing login navigation', async () => {
-    const facade = createFacadeFake();
-    const { logout } = await configure(facade);
-    const router = TestBed.inject(Router);
-    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-    const fixture = TestBed.createComponent(ConversationWorkspacePage);
-    fixture.detectChanges();
-
-    await fixture.componentInstance.logout();
-    expect(logout).toHaveBeenCalledOnce();
-    expect(navigate).toHaveBeenCalledWith('/auth/login');
-  });
-
-  it('guards logout and navigation against duplicate submits', async () => {
-    const facade = createFacadeFake();
-    let resolveLogout!: () => void;
-    const logout = vi.fn(() => new Promise<void>((resolve) => (resolveLogout = resolve)));
-    await configure(facade, logout);
-    const router = TestBed.inject(Router);
-    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-    const fixture = TestBed.createComponent(ConversationWorkspacePage);
-    fixture.detectChanges();
-
-    const first = fixture.componentInstance.logout();
-    const duplicate = fixture.componentInstance.logout();
-    expect(fixture.componentInstance.logoutInFlight()).toBe(true);
-    expect(logout).toHaveBeenCalledOnce();
-    resolveLogout();
-    await Promise.all([first, duplicate]);
-
-    expect(navigate).toHaveBeenCalledOnce();
-    expect(fixture.componentInstance.logoutInFlight()).toBe(false);
-  });
-
-  it('clears logout busy state and does not navigate when logout rejects', async () => {
-    const facade = createFacadeFake();
-    const logout = vi.fn(async () => {
-      throw new Error('logout fixture failure');
-    });
-    await configure(facade, logout);
-    const router = TestBed.inject(Router);
-    const navigate = vi.spyOn(router, 'navigateByUrl');
-    const fixture = TestBed.createComponent(ConversationWorkspacePage);
-    fixture.detectChanges();
-
-    await expect(fixture.componentInstance.logout()).rejects.toThrow('logout fixture failure');
-    expect(fixture.componentInstance.logoutInFlight()).toBe(false);
-    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('synchronizes message identity from route changes and clears an old draft', async () => {
@@ -841,8 +797,6 @@ async function configure(
     logout: logoutOperation,
     messages,
     setRouteConversationId: (conversationId: string | null) =>
-      routeParams.next(
-        convertToParamMap(conversationId ? { conversationId } : {}),
-      ),
+      routeParams.next(convertToParamMap(conversationId ? { conversationId } : {})),
   };
 }

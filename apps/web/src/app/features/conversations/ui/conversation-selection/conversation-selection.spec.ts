@@ -97,9 +97,9 @@ describe('ConversationSelection', () => {
 
     const element = fixture.nativeElement as HTMLElement;
     expect(element.textContent).toContain('List unavailable.');
-    Array.from(element.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Retry conversations'),
-    )?.click();
+    Array.from(element.querySelectorAll('button'))
+      .find((button) => button.textContent?.includes('Retry conversations'))
+      ?.click();
     expect(retries).toBe(1);
   });
 
@@ -115,9 +115,9 @@ describe('ConversationSelection', () => {
     expect(element.textContent).toContain('Conversation unavailable');
     expect(element.textContent).not.toContain('syncing');
     expect(fixture.componentInstance.selectedConversationId).toBe(conversation.id);
-    Array.from(element.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Retry conversations'),
-    )?.click();
+    Array.from(element.querySelectorAll('button'))
+      .find((button) => button.textContent?.includes('Retry conversations'))
+      ?.click();
     expect(retries).toBe(1);
   });
 
@@ -145,9 +145,7 @@ describe('ConversationSelection', () => {
     expect(element.querySelector('[data-message]')).toBeNull();
     expect(element.querySelector('.selection__group-metadata')).toBeNull();
 
-    element
-      .querySelector<HTMLButtonElement>('.selection__information-header button')
-      ?.click();
+    element.querySelector<HTMLButtonElement>('.selection__information-header button')?.click();
     fixture.detectChanges();
     expect(element.querySelector('.selection__information-panel')).toBeNull();
     expect(informationButton.getAttribute('aria-expanded')).toBe('false');
@@ -197,7 +195,9 @@ describe('ConversationSelection', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.informationOpen()).toBe(false);
-    expect((fixture.nativeElement as HTMLElement).querySelector('.selection__information-panel')).toBeNull();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('.selection__information-panel'),
+    ).toBeNull();
   });
 
   it('keeps realtime recovery in the conversation header', async () => {
@@ -416,6 +416,7 @@ describe('ConversationSelection', () => {
     expect(element.textContent).not.toContain('Add member');
     expect(element.textContent).not.toContain('Remove');
     expect(element.textContent).not.toContain('Transfer');
+    expect(findButtonByAccessibleName(element, 'Manage current-user')).toBeUndefined();
     expect(element.textContent).toContain('Leave group');
     expect(element.querySelector('app-group-member-adder')).toBeNull();
   });
@@ -432,8 +433,13 @@ describe('ConversationSelection', () => {
     element.querySelector<HTMLButtonElement>('.selection__information-button')!.click();
     fixture.detectChanges();
 
-    expect(element.querySelector(`[aria-label="Remove group-owner"]`)).toBeNull();
-    expect(element.querySelector(`[aria-label="Transfer ownership to group-owner"]`)).toBeNull();
+    expect(findButtonByAccessibleName(element, 'Manage group-owner')).toBeUndefined();
+    const memberMenu = findButtonByAccessibleName(element, 'Manage current-user');
+    expect(memberMenu).toBeTruthy();
+    expect(element.querySelector(`[aria-label="Remove current-user"]`)).toBeNull();
+    expect(element.querySelector(`[aria-label="Transfer ownership to current-user"]`)).toBeNull();
+    memberMenu!.click();
+    fixture.detectChanges();
     expect(element.querySelector(`[aria-label="Remove current-user"]`)).toBeTruthy();
     expect(element.querySelector(`[aria-label="Transfer ownership to current-user"]`)).toBeTruthy();
     const leaveButton = Array.from(element.querySelectorAll('button')).find(
@@ -456,9 +462,11 @@ describe('ConversationSelection', () => {
     element.querySelector<HTMLButtonElement>('.selection__information-button')!.click();
     fixture.detectChanges();
 
-    const opener = element.querySelector<HTMLButtonElement>('[aria-label="Remove current-user"]')!;
+    const opener = findButtonByAccessibleName(element, 'Manage current-user')!;
     opener.focus();
     opener.click();
+    fixture.detectChanges();
+    element.querySelector<HTMLButtonElement>('[aria-label="Remove current-user"]')!.click();
     fixture.detectChanges();
     expect(element.querySelector('[role="alertdialog"]')?.textContent).toContain('current-user');
     element.querySelector<HTMLButtonElement>('.confirmation footer button')!.click();
@@ -468,6 +476,8 @@ describe('ConversationSelection', () => {
     expect(document.activeElement).toBe(opener);
 
     opener.click();
+    fixture.detectChanges();
+    element.querySelector<HTMLButtonElement>('[aria-label="Remove current-user"]')!.click();
     fixture.detectChanges();
     element.querySelector<HTMLButtonElement>('.confirmation__danger')!.click();
     expect(removed).toHaveBeenCalledWith(currentUserId);
@@ -487,7 +497,11 @@ describe('ConversationSelection', () => {
     const element = fixture.nativeElement as HTMLElement;
     element.querySelector<HTMLButtonElement>('.selection__information-button')!.click();
     fixture.detectChanges();
-    element.querySelector<HTMLButtonElement>('[aria-label="Transfer ownership to current-user"]')!.click();
+    findButtonByAccessibleName(element, 'Manage current-user')!.click();
+    fixture.detectChanges();
+    element
+      .querySelector<HTMLButtonElement>('[aria-label="Transfer ownership to current-user"]')!
+      .click();
     fixture.detectChanges();
     element.querySelector<HTMLButtonElement>('.confirmation__danger')!.click();
     expect(transferred).toHaveBeenCalledWith(currentUserId);
@@ -495,9 +509,9 @@ describe('ConversationSelection', () => {
     fixture.componentInstance.completeManagementOperation();
     fixture.componentRef.setInput('currentUserId', currentUserId);
     fixture.detectChanges();
-    Array.from(element.querySelectorAll<HTMLButtonElement>('button')).find(
-      (button) => button.textContent?.trim() === 'Leave group',
-    )!.click();
+    Array.from(element.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent?.trim() === 'Leave group')!
+      .click();
     fixture.detectChanges();
     element.querySelector<HTMLButtonElement>('.confirmation__danger')!.click();
     expect(left).toHaveBeenCalledOnce();
@@ -519,10 +533,7 @@ describe('ConversationSelection', () => {
       title: '   ',
       activeMembers: [groupConversation.activeMembers[2]],
     });
-    fixture.componentRef.setInput(
-      'currentUserId',
-      '00000000-0000-0000-0000-000000000699',
-    );
+    fixture.componentRef.setInput('currentUserId', '00000000-0000-0000-0000-000000000699');
     fixture.detectChanges();
 
     (fixture.nativeElement as HTMLElement)

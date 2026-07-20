@@ -181,6 +181,9 @@ describe('TextMessageComposer', () => {
     const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
       'input[type="file"]',
     )!;
+    const attachmentButton = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      '.message-composer__attachment',
+    )!;
     const file = new File(['image'], 'photo.png', { type: 'image/png' });
     Object.defineProperty(input, 'files', {
       configurable: true,
@@ -190,6 +193,8 @@ describe('TextMessageComposer', () => {
 
     expect(input.accept).toBe('image/jpeg,image/png');
     expect(input.getAttribute('aria-label')).toContain('JPEG or PNG');
+    expect(attachmentButton.getAttribute('aria-label')).toBe('Attach image');
+    expect(attachmentButton.querySelector('svg')).toBeTruthy();
     expect(emitted).toHaveBeenCalledExactlyOnceWith(file);
   });
 

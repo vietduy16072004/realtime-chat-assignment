@@ -38,13 +38,35 @@ label {
 }
 
 .message-composer__attachment {
+  align-items: center;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   cursor: pointer;
   display: inline-flex;
-  min-height: 2.5rem;
-  padding: var(--space-2) var(--space-3);
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: var(--space-2);
+  width: 2.75rem;
+}
+
+.message-composer__attachment svg {
+  fill: none;
+  height: 1.35rem;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  width: 1.35rem;
+}
+
+.message-composer__visually-hidden {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
 }
 
 .message-composer__attachment--disabled {
