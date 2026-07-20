@@ -4,6 +4,7 @@ export interface MessageSender {
   readonly userId: string;
   readonly username: string;
   readonly email: string;
+  readonly isAiAssistant?: boolean;
 }
 
 export interface MessageReceiptSummary {

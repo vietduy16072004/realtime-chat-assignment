@@ -371,6 +371,20 @@ final class _ChatPageState extends ConsumerState<ChatPage> {
                 ? _unavailable(chat)
                 : Column(
                     children: [
+                      if (conversation.hasAiAssistant)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                            child: ActionChip(
+                              avatar: const Icon(Icons.smart_toy_outlined),
+                              label: const Text('AI Assistant active'),
+                              tooltip: 'About the AI Assistant',
+                              onPressed: () =>
+                                  _showAiAssistantInformation(context),
+                            ),
+                          ),
+                        ),
                       if (chat.errorMessage != null)
                         MaterialBanner(
                           content: Text(chat.errorMessage!),
@@ -454,12 +468,36 @@ final class _MessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (message.type == MessageType.system) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Text(
-          message.text ?? 'Conversation updated',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall,
+      return Semantics(
+        label: message.sender.isAiAssistant
+            ? 'AI Assistant group update'
+            : 'Group update',
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (message.sender.isAiAssistant) ...[
+                const Icon(Icons.smart_toy_outlined, size: 18),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  message.text ?? 'Conversation updated',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: message.sender.isAiAssistant
+                        ? Theme.of(context).colorScheme.primary
+                        : null,
+                    fontWeight: message.sender.isAiAssistant
+                        ? FontWeight.w600
+                        : null,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -486,9 +524,31 @@ final class _MessageBubble extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    mine ? 'You' : message.sender.username,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (message.sender.isAiAssistant) ...[
+                        const Icon(
+                          Icons.smart_toy_outlined,
+                          size: 16,
+                          semanticLabel: 'AI Assistant',
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Text(
+                        mine ? 'You' : message.sender.username,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      if (message.sender.isAiAssistant) ...[
+                        const SizedBox(width: 6),
+                        const Chip(
+                          label: Text('AI Assistant'),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ],
+                    ],
                   ),
                   if (message.replyTo != null) ...[
                     const SizedBox(height: 6),
@@ -827,6 +887,27 @@ Future<void> _showInformation(BuildContext context, ChatController chat) =>
       builder: (_) => _ConversationInformation(chat: chat),
     );
 
+Future<void> _showAiAssistantInformation(
+  BuildContext context,
+) => showDialog<void>(
+  context: context,
+  builder: (context) => AlertDialog(
+    icon: const Icon(Icons.smart_toy_outlined),
+    title: const Text('AI Assistant'),
+    content: const Text(
+      'This group includes an AI assistant connected through MCP. '
+      'It can be used by an authorized MCP client to inspect conversations, '
+      'summarize threads, and join group chats.',
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Close'),
+      ),
+    ],
+  ),
+);
+
 final class _ConversationInformation extends StatelessWidget {
   const _ConversationInformation({required this.chat});
   final ChatController chat;
@@ -881,6 +962,16 @@ final class _ConversationInformation extends StatelessWidget {
                     ),
                 ],
               ),
+            if (detail.hasAiAssistant)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: ActionChip(
+                  avatar: const Icon(Icons.smart_toy_outlined),
+                  label: const Text('AI Assistant active'),
+                  tooltip: 'About the AI Assistant',
+                  onPressed: () => _showAiAssistantInformation(context),
+                ),
+              ),
             const Divider(),
             Expanded(
               child: ListView(
@@ -889,12 +980,27 @@ final class _ConversationInformation extends StatelessWidget {
                   return ListTile(
                     leading: CircleAvatar(
                       child: Icon(
-                        online ? Icons.circle : Icons.person_outline,
+                        member.isAiAssistant
+                            ? Icons.smart_toy_outlined
+                            : online
+                            ? Icons.circle
+                            : Icons.person_outline,
                         color: online ? Colors.green : null,
                         size: online ? 12 : 24,
                       ),
                     ),
-                    title: Text(member.username),
+                    title: Row(
+                      children: [
+                        Expanded(child: Text(member.username)),
+                        if (member.isAiAssistant)
+                          const Chip(
+                            label: Text('AI Assistant'),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                          ),
+                      ],
+                    ),
                     subtitle: Text(
                       '${member.email}\n${online ? 'Online' : 'Offline'}',
                     ),

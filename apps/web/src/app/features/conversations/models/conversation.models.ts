@@ -10,6 +10,7 @@ export interface ConversationMember {
   readonly email: string;
   readonly role: ConversationMemberRole;
   readonly joinedAt: string;
+  readonly isAiAssistant?: boolean;
 }
 
 export interface ConversationLastMessage {
@@ -20,6 +21,7 @@ export interface ConversationLastMessage {
   readonly text: string | null;
   readonly createdAt: string;
   readonly isDeleted: boolean;
+  readonly isAiAssistant?: boolean;
 }
 
 export interface ConversationSummary {

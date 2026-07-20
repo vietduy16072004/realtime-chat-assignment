@@ -19,12 +19,14 @@ ConversationMember member(
   String id,
   String name, {
   ConversationRole role = ConversationRole.member,
+  bool isAiAssistant = false,
 }) => ConversationMember(
   userId: id,
   username: name,
   email: '$name@example.test',
   role: role,
   joinedAt: createdAt,
+  isAiAssistant: isAiAssistant,
 );
 
 ConversationDetail detail({
@@ -61,6 +63,7 @@ ConversationSummary summary({
   DateTime? lastMessageAt,
   ConversationLastMessage? lastMessage,
   int unreadCount = 0,
+  List<ConversationMember>? members,
 }) => ConversationSummary(
   id: id,
   type: ConversationType.group,
@@ -68,7 +71,7 @@ ConversationSummary summary({
   createdAt: createdAt,
   lastMessageAt: lastMessageAt ?? createdAt,
   currentUserRole: ConversationRole.owner,
-  activeMembers: detail().activeMembers,
+  activeMembers: members ?? detail().activeMembers,
   lastMessage: lastMessage,
   unreadCount: unreadCount,
 );
@@ -84,6 +87,7 @@ ChatMessage message({
   DateTime? editedAt,
   String conversation = conversationId,
   DateTime? timestamp,
+  bool isAiAssistant = false,
 }) => ChatMessage(
   id: id,
   conversationId: conversation,
@@ -93,6 +97,7 @@ ChatMessage message({
     userId: senderId,
     username: senderId == userId ? 'alice' : 'bob',
     email: 'user@example.test',
+    isAiAssistant: isAiAssistant,
   ),
   text: deleted
       ? null

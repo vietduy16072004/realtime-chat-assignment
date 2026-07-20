@@ -87,6 +87,10 @@ export class MessageTimeline implements AfterViewChecked {
     return message.sender.username.trim() || message.sender.email.trim() || 'Unknown sender';
   }
 
+  isAiAssistantMessage(message: ConversationMessage): boolean {
+    return message.sender.isAiAssistant === true;
+  }
+
   messageText(message: ConversationMessage): string {
     if (message.isDeleted) {
       return 'Message deleted';

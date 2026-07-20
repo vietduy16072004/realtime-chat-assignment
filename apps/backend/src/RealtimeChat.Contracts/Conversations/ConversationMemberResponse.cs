@@ -5,4 +5,7 @@ public sealed record ConversationMemberResponse(
     string Username,
     string Email,
     string Role,
-    DateTimeOffset JoinedAt);
+    DateTimeOffset JoinedAt)
+{
+    public bool IsAiAssistant { get; init; }
+}

@@ -35,4 +35,9 @@ export class ConversationListItem {
   showUnreadBadge(): boolean {
     return shouldShowUnreadBadge(this.conversation.unreadCount);
   }
+
+  hasAiAssistant(): boolean {
+    return this.conversation.type === 'Group' &&
+      this.conversation.activeMembers.some((member) => member.isAiAssistant === true);
+  }
 }

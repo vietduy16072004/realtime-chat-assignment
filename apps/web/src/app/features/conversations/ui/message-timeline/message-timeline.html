@@ -58,10 +58,14 @@
               class="timeline__message"
               [class.timeline__message--own]="message.type !== 'System' && isOwnMessage(message)"
               [class.timeline__message--system]="message.type === 'System'"
+              [class.timeline__message--ai-system]="message.type === 'System' && isAiAssistantMessage(message)"
             >
               @if (message.type === 'System') {
                 <div class="timeline__system-content">
                   <p class="timeline__system-text">
+                    @if (isAiAssistantMessage(message)) {
+                      <span class="timeline__ai-icon" aria-label="AI Assistant">&#129302;</span>
+                    }
                     {{
                       message.isDeleted
                         ? 'Group update unavailable'
@@ -83,7 +87,12 @@
               } @else {
                 <article>
                   <header>
-                    <strong>{{ senderLabel(message) }}</strong>
+                    <strong>
+                      {{ senderLabel(message) }}
+                      @if (isAiAssistantMessage(message)) {
+                        <span class="timeline__ai-badge" aria-label="AI Assistant"><span aria-hidden="true">&#129302;</span> AI</span>
+                      }
+                    </strong>
                     <time [attr.datetime]="message.createdAt">
                       {{ timestampLabel(message.createdAt) }}
                     </time>

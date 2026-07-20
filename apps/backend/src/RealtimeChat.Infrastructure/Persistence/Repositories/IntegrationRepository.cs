@@ -1,10 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using RealtimeChat.Application.Abstractions.Persistence;
 using RealtimeChat.Domain.Chat;
+using RealtimeChat.Infrastructure.Configuration;
 
 namespace RealtimeChat.Infrastructure.Persistence.Repositories;
 
-public sealed class IntegrationRepository(RealtimeChatDbContext dbContext) : IIntegrationRepository
+public sealed class IntegrationRepository(
+    RealtimeChatDbContext dbContext,
+    ChatAssistantOptions? chatAssistant = null) : IIntegrationRepository
 {
     public async Task<IntegrationConversationPageReadModel> ListConversationsAsync(
         IntegrationConversationCursor? cursor,
@@ -188,6 +191,9 @@ public sealed class IntegrationRepository(RealtimeChatDbContext dbContext) : IIn
                 0,
                 0)
             {
+                IsAiAssistant = chatAssistant != null
+                    && chatAssistant.UserId.HasValue
+                    && message.SenderId == chatAssistant.UserId.Value,
                 Media = message.DeletedAt != null || media == null || media.DeletedAt != null
                     ? null
                     : new MessageMediaReadModel(
@@ -214,7 +220,12 @@ public sealed class IntegrationRepository(RealtimeChatDbContext dbContext) : IIn
             select new MemberWithConversation(
                 membership.ConversationId,
                 new ConversationMemberReadModel(
-                    user.Id, user.Username, user.Email, membership.Role, membership.JoinedAt)))
+                    user.Id, user.Username, user.Email, membership.Role, membership.JoinedAt)
+                {
+                    IsAiAssistant = chatAssistant != null
+                        && chatAssistant.UserId.HasValue
+                        && user.Id == chatAssistant.UserId.Value,
+                }))
             .ToListAsync(cancellationToken);
     }
 

@@ -42,6 +42,13 @@
   white-space: nowrap;
 }
 
+.conversation-item__ai {
+  color: #3157a4;
+  display: inline-flex;
+  margin-left: var(--space-1);
+  vertical-align: middle;
+}
+
 .conversation-item__preview,
 .conversation-item__time {
   color: var(--color-muted);

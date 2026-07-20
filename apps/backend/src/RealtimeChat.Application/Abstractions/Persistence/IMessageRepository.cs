@@ -42,6 +42,7 @@ public sealed record MessageReadModel(
     int ReadCount)
 {
     public MessageMediaReadModel? Media { get; init; }
+    public bool IsAiAssistant { get; init; }
 }
 
 public sealed record MessagePageReadModel(IReadOnlyList<MessageReadModel> Items, bool HasMore);

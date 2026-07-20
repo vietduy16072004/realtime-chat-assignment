@@ -7,7 +7,10 @@ public sealed record ConversationMemberReadModel(
     string Username,
     string Email,
     ConversationMemberRole Role,
-    DateTimeOffset JoinedAt);
+    DateTimeOffset JoinedAt)
+{
+    public bool IsAiAssistant { get; init; }
+}
 
 public sealed record ConversationLastMessageReadModel(
     Guid Id,
@@ -16,7 +19,10 @@ public sealed record ConversationLastMessageReadModel(
     MessageType Type,
     string? Text,
     DateTimeOffset CreatedAt,
-    bool IsDeleted);
+    bool IsDeleted)
+{
+    public bool IsAiAssistant { get; init; }
+}
 
 public sealed record ConversationReadModel(
     Guid Id,

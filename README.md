@@ -1,6 +1,87 @@
 # Realtime Chat
 
-Realtime Chat is a cross-platform messaging system built as a Clean Architecture modular monolith. The ASP.NET Core backend provides JWT authentication, direct/group conversations, text and image messages, receipts, SignalR realtime delivery, private MinIO media storage, and a privileged HTTP Integration API. A separate authenticated Streamable HTTP MCP server exposes safe conversation listing/thread retrieval and configured-assistant group join tools through that Integration API.
+## Project overview
+
+Realtime Chat is a cross-platform messaging system for Angular Web and Flutter Mobile. Its ASP.NET Core backend is a Clean Architecture modular monolith, with PostgreSQL as the source of truth, SignalR for realtime notifications, and private MinIO storage for media. The product supports direct and group chat, image and AI-assisted image messaging, and an authenticated MCP integration through which an authorized ChatGPT or MCP client can inspect conversations and join a configured AI Assistant to a group. n8n automation remains planned and is not presented as complete.
+
+## Feature status
+
+| Capability | Status |
+| --- | --- |
+| Authentication | Complete |
+| Direct chat | Complete |
+| Group chat | Complete |
+| Realtime messaging | Complete |
+| Image messaging | Complete |
+| AI-assisted image messaging | Complete |
+| Angular Web client | Complete |
+| Flutter Android/iOS client | Complete |
+| MCP conversation listing | Locally validated |
+| MCP thread retrieval and AI summarization flow | Locally validated |
+| MCP group join | Locally validated |
+| AI Assistant presentation in Web and Mobile | Locally validated |
+| n8n workflow | Planned |
+| Public HTTPS MCP deployment | Pending deployment |
+
+## MCP / ChatGPT integration
+
+```mermaid
+flowchart LR
+    User --> Client[ChatGPT / MCP Client]
+    Client --> MCP[MCP Server]
+    MCP --> API[Backend Integration API]
+    API --> DB[(PostgreSQL)]
+    API --> SignalR
+    SignalR --> Web[Angular Web]
+    SignalR --> Mobile[Flutter Mobile]
+```
+
+Users interact in natural language through ChatGPT or another authorized MCP client. The client discovers and invokes the MCP tools; the repository PowerShell scripts are local-development and smoke-test utilities, not the final user experience. Angular Web and Flutter Mobile display the resulting AI Assistant membership and messages, but never hold MCP credentials or call MCP tools.
+
+See the [end-user flow and UI guide](docs/mcp-user-flow-and-ui.md) and the [MCP implementation and local configuration guide](docs/mcp-chatgpt-integration.md).
+
+> **Deployment note:** The repository currently validates MCP locally. A public HTTPS MCP address will be added before final submission.
+
+## Quick local run commands
+
+Backend and MCP:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\run-mcp-local.ps1"
+```
+
+Angular:
+
+```powershell
+Set-Location ".\apps\web"
+npm start
+```
+
+Flutter:
+
+```powershell
+Set-Location ".\apps\mobile"
+flutter run
+```
+
+MCP smoke test:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\test-mcp-local.ps1" -AutoSelectGroup -TestJoin
+```
+
+`-TestJoin` changes group membership. Stop Backend and MCP with:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\stop-mcp-local.ps1"
+```
+
+## Test evidence
+
+- Backend: 189/189 tests passed; build passed with 0 warnings and 0 errors.
+- Angular: 523/523 tests passed; production build passed with no budget warnings.
+- Flutter: analyze passed; 75/75 tests passed; Android debug build passed.
+- MCP local runtime: all three tools passed; a repeated join returned `alreadyMember` without duplicates.
 
 ## Architecture
 
@@ -8,7 +89,7 @@ Realtime Chat is a cross-platform messaging system built as a Clean Architecture
 - Image metadata is stored in PostgreSQL and normalized bytes in a private MinIO bucket.
 - Angular, Flutter, MCP and n8n communicate through HTTP/SignalR APIs and never access the database directly.
 - MCP setup, tools, security boundaries, local URLs, and current ChatGPT limitations are documented
-  in `docs/mcp-chatgpt-integration.md`.
+  in the [MCP integration guide](docs/mcp-chatgpt-integration.md).
 - Controllers, hubs, components and widgets remain thin; business rules live in Application/Domain.
 
 See [architecture](docs/architecture.md), [ADR 0001](docs/adr/0001-modular-monolith-clean-architecture.md), and the official [Phase 2 → Phase 3 handoff](docs/handoffs/phase-2-to-phase-3.md).

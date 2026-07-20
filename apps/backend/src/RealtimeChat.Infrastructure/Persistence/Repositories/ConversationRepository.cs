@@ -1,10 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using RealtimeChat.Application.Abstractions.Persistence;
 using RealtimeChat.Domain.Chat;
+using RealtimeChat.Infrastructure.Configuration;
 
 namespace RealtimeChat.Infrastructure.Persistence.Repositories;
 
-public sealed class ConversationRepository(RealtimeChatDbContext dbContext) : IConversationRepository
+public sealed class ConversationRepository(
+    RealtimeChatDbContext dbContext,
+    ChatAssistantOptions? chatAssistant = null) : IConversationRepository
 {
     public Task<Conversation?> GetDirectByKeyAsync(string directKey, CancellationToken cancellationToken) =>
         dbContext.Conversations.AsNoTracking()
@@ -110,7 +113,12 @@ public sealed class ConversationRepository(RealtimeChatDbContext dbContext) : IC
                     message.Type,
                     message.DeletedAt != null ? null : message.Text,
                     message.CreatedAt,
-                    message.DeletedAt != null),
+                    message.DeletedAt != null)
+                {
+                    IsAiAssistant = chatAssistant != null
+                        && chatAssistant.UserId.HasValue
+                        && message.SenderId == chatAssistant.UserId.Value,
+                },
             }).ToListAsync(cancellationToken);
 
         var unreadCounts = await dbContext.Messages.AsNoTracking()
@@ -131,7 +139,10 @@ public sealed class ConversationRepository(RealtimeChatDbContext dbContext) : IC
             var conversationMembers = members
                 .Where(x => x.ConversationId == conversation.Id)
                 .Select(x => new ConversationMemberReadModel(
-                    x.UserId, x.Username, x.Email, x.Role, x.JoinedAt))
+                    x.UserId, x.Username, x.Email, x.Role, x.JoinedAt)
+                {
+                    IsAiAssistant = chatAssistant?.IsAssistant(x.UserId) == true,
+                })
                 .ToArray();
             var currentRole = conversationMembers.Single(x => x.UserId == currentUserId).Role;
             var lastMessage = lastMessages.SingleOrDefault(x => x.ConversationId == conversation.Id)?.Value;

@@ -182,7 +182,10 @@ try {
     $backend = Start-LocalProcess -Name 'Backend' `
         -Project 'apps/backend/src/RealtimeChat.Api/RealtimeChat.Api.csproj' `
         -Url $backendUrl -LogPath $backendLogPath `
-        -Environment @{ Integration__ApiKey = $integrationKey }
+        -Environment @{
+            Integration__ApiKey = $integrationKey
+            ChatAssistant__UserId = $configuredBotUserId
+        }
     $startedProcesses += $backend
     $mcp = Start-LocalProcess -Name 'MCP' `
         -Project 'apps/backend/src/RealtimeChat.Mcp/RealtimeChat.Mcp.csproj' `
