@@ -1,3 +1,3 @@
-# Reporting
+# Reporting feature boundary
 
-Use cases in this feature will be organized into `Commands`, `Queries`, `Handlers`, and `Validators`. Phase 1 intentionally contains no business implementation.
+The current daily report is orchestrated by n8n through the privileged Integration API. No reporting workflow connects to PostgreSQL directly; future in-process reporting slices belong here only when they represent backend use cases.

@@ -1,29 +1,32 @@
-# Backend persistence foundation
+# Backend persistence
 
-`RealtimeChat.Infrastructure` owns the EF Core `RealtimeChatDbContext`, PostgreSQL provider configuration, entity mappings, and future migrations. Domain and Application remain independent of EF Core.
+`RealtimeChat.Infrastructure` owns the EF Core `RealtimeChatDbContext`, PostgreSQL provider configuration, entity mappings, and migrations. Domain and Application remain independent of EF Core.
 
 ## Connection string
 
-The API requires `ConnectionStrings:RealtimeChat` at startup. Keep the value outside committed configuration by using .NET User Secrets or the `ConnectionStrings__RealtimeChat` environment variable. Do not store database credentials in `appsettings.json` or source control.
+The API requires `ConnectionStrings:RealtimeChat` at startup. Keep its value outside committed configuration through .NET User Secrets or the `ConnectionStrings__RealtimeChat` environment variable. Never store database credentials in `appsettings.json` or source control.
 
-Example User Secrets command (supply the value interactively in your own terminal and do not commit it):
+## Current migrations
 
-```powershell
-dotnet user-secrets set "ConnectionStrings:RealtimeChat" "<local-connection-string>" --project apps/backend/src/RealtimeChat.Api
-```
+The tracked migration sequence is:
 
-## Manual migration commands
+1. `20260716082837_InitialChatSchema`
+2. `20260716111317_AddConversationDirectKey`
+3. `20260716130658_AddMediaAssetsAndImageMessages`
+4. `20260719195349_AddAiGeneratedMediaMetadata`
 
-No migration is included or applied by this phase. When the schema is reviewed and a correctly scoped connection string is configured, create the initial migration manually:
-
-```powershell
-dotnet ef migrations add InitialChatSchema --project apps/backend/src/RealtimeChat.Infrastructure --startup-project apps/backend/src/RealtimeChat.Api --output-dir Persistence/Migrations
-```
-
-Database update is a separate, explicit operation:
+The model snapshot is tracked beside these migrations. Review the target connection and migration SQL before applying any update.
 
 ```powershell
-dotnet ef database update --project apps/backend/src/RealtimeChat.Infrastructure --startup-project apps/backend/src/RealtimeChat.Api
+dotnet ef migrations list `
+  --project apps/backend/src/RealtimeChat.Infrastructure/RealtimeChat.Infrastructure.csproj `
+  --startup-project apps/backend/src/RealtimeChat.Api/RealtimeChat.Api.csproj `
+  --context RealtimeChatDbContext
+
+dotnet ef database update `
+  --project apps/backend/src/RealtimeChat.Infrastructure/RealtimeChat.Infrastructure.csproj `
+  --startup-project apps/backend/src/RealtimeChat.Api/RealtimeChat.Api.csproj `
+  --context RealtimeChatDbContext
 ```
 
-The migration assembly is `RealtimeChat.Infrastructure`; the startup project is `RealtimeChat.Api`. Review generated migrations before applying them to any PostgreSQL database.
+Migration execution is an explicit operator action. Angular, Flutter, MCP, and n8n never apply migrations or connect to PostgreSQL directly.

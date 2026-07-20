@@ -49,7 +49,7 @@ it never calls privileged automation endpoints or object storage directly.
 Install the exact locked dependency tree from this directory:
 
 ```powershell
-cd D:\MyP\RealtimeChat\apps\web
+Set-Location .\apps\web
 npm ci
 ```
 
@@ -163,3 +163,6 @@ API. A timeout after send remains retryable with the same client message identit
 conflict triggers REST resynchronization instead of a destructive retry. Runtime verification should
 cover two-browser reply/edit/delete/receipt updates, group rename and rejoin, reconnect recovery,
 responsive keyboard/focus behavior, and media cancellation without direct storage traffic.
+
+For the complete repository startup and current validation baseline, see
+[Setup and run](../../docs/setup-and-run.md) and [Testing](../../docs/testing.md).

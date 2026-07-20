@@ -154,3 +154,5 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\test-n8n-chat
 ```
 
 The optional `-TestIntegrationApi` switch makes one authenticated `limit=1` request using environment variables from the current PowerShell process. It never prints the key or response content.
+
+Reviewer navigation: [Setup and run](setup-and-run.md) · [Testing](testing.md) · [Automation screenshots](screenshots.md#infrastructure-and-automation) · [Assignment traceability](assignment-traceability.md)

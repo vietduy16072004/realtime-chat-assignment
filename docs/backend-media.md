@@ -30,7 +30,7 @@ Message and asset soft deletion commit before best-effort object deletion. Faile
 ## Local MinIO
 
 ```powershell
-cd D:\MyP\RealtimeChat\infra\media
+Set-Location .\infra\media
 Copy-Item .env.example .env
 # Replace placeholders locally, then:
 docker compose up -d

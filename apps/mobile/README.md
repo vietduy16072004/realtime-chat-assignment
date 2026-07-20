@@ -69,3 +69,6 @@ MinIO directly.
 Automated Android build verification runs on Windows/Linux. iOS compilation is
 configured in macOS CI, but iOS simulator runtime behavior remains a manual
 macOS check until it is exercised on an actual simulator.
+
+For the complete repository startup and current validation baseline, see
+[Setup and run](../../docs/setup-and-run.md) and [Testing](../../docs/testing.md).
