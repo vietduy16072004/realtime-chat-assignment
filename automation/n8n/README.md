@@ -13,3 +13,4 @@ This directory contains importable n8n workflow JSON. Credentials, tokens, and o
 The workflow references the Google Service Account credential named **Realtime Chat Google Sheets** but contains no credential data. Runtime endpoints, model selection, spreadsheet ID, report URL, and Integration Key come from environment variables documented in `infra/n8n/.env.example`.
 
 See [the workflow guide](../../docs/n8n-chat-summary-workflow.md) for import, configuration, testing, and troubleshooting instructions.
+Repository-wide startup and evidence are in [Setup and run](../../docs/setup-and-run.md), [Testing](../../docs/testing.md), and [Screenshots](../../docs/screenshots.md).

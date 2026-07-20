@@ -4,7 +4,7 @@
 
 Build a secure realtime chat system for web and mobile, with private image messaging and future AI/MCP/n8n automation. PostgreSQL remains authoritative and automation accesses the backend only through HTTP APIs.
 
-Repository: `D:\MyP\RealtimeChat`  
+Repository: repository root
 GitHub: `https://github.com/vietduy16072004/realtime-chat-assignment`
 
 ## 2. Assignment requirements
@@ -169,7 +169,7 @@ Immediate first task: implement the Angular API/auth foundation—environment co
 ## 19. Master prompt for a new Phase 3 chat
 
 ```text
-Work in D:\MyP\RealtimeChat on the dedicated Phase 3 branch. Read docs/handoffs/phase-2-to-phase-3.md and the existing Angular source before editing. Implement Phase 3 Angular Web using feature-first architecture and typed backend contracts. Preserve the modular monolith and all backend public behavior. PostgreSQL remains the source of truth; image bytes remain in MinIO; all writes use REST and SignalR is notification-only after persistence. MCP/n8n may call only HTTP APIs. Do not expose or print secrets, do not access PostgreSQL directly from clients, do not add business logic to Angular components, and do not commit/push unless explicitly requested. Run backend regression tests plus npm build/tests and report exact results.
+Work from the repository root on the dedicated Phase 3 branch. Read `docs/handoffs/phase-2-to-phase-3.md` and the existing Angular source before editing. Implement Phase 3 Angular Web using feature-first architecture and typed backend contracts. Preserve the modular monolith and all backend public behavior. PostgreSQL remains the source of truth; image bytes remain in MinIO; all writes use REST and SignalR is notification-only after persistence. MCP/n8n may call only HTTP APIs. Do not expose or print secrets, do not access PostgreSQL directly from clients, do not add business logic to Angular components, and do not commit/push unless explicitly requested. Run backend regression tests plus npm build/tests and report exact results.
 ```
 
 ## 20. Rules that must not change

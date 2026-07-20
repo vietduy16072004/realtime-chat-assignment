@@ -1,3 +1,3 @@
-# Conversations
+# Conversations feature
 
-Use cases in this feature will be organized into `Commands`, `Queries`, `Handlers`, and `Validators`. Phase 1 intentionally contains no business implementation.
+Application slices cover listing/detail, direct and group creation, title changes, membership changes, ownership transfer, leave behavior, and persisted group system messages.

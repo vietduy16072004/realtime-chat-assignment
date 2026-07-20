@@ -117,7 +117,7 @@ The MCP implementation is fully validated locally at `http://127.0.0.1:5183/mcp`
 ## Validation evidence
 
 - Backend: 189/189 tests passed.
-- Angular: 523/523 tests passed; production build passed.
+- Angular: 521/521 tests passed; production build passed with two non-blocking component-style budget warnings.
 - Flutter: 75/75 tests passed; analyze passed; Android debug build passed.
 - Runtime: all three MCP tools passed.
 - Idempotency: repeated join returned `alreadyMember` without duplicates.
@@ -134,3 +134,4 @@ The MCP implementation is fully validated locally at `http://127.0.0.1:5183/mcp`
 8. Observe the AI Assistant membership and persisted system message on Web and Mobile.
 
 Implementation configuration and protocol details are documented in the [MCP integration guide](mcp-chatgpt-integration.md).
+Repository-wide startup and validation are documented in [Setup and run](setup-and-run.md) and [Testing](testing.md).

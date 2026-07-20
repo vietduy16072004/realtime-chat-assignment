@@ -47,3 +47,4 @@ docker compose --project-directory infra/n8n -f infra/n8n/compose.yml start
 ```
 
 See [the Phase 5.3 workflow guide](../../docs/n8n-chat-summary-workflow.md) before importing or activating the workflow.
+For the full startup order and validation baseline, see [Setup and run](../../docs/setup-and-run.md) and [Testing](../../docs/testing.md).

@@ -1,158 +1,182 @@
 # Realtime Chat
 
-## Project overview
+Realtime Chat is a production-style, cross-platform messaging assignment built with ASP.NET Core, Angular, and Flutter. It combines durable direct and group chat, realtime delivery, private image storage, AI-assisted image generation, an authenticated MCP assistant boundary, and a scheduled n8n reporting workflow.
 
-Realtime Chat is a cross-platform messaging system for Angular Web and Flutter Mobile. Its ASP.NET Core backend is a Clean Architecture modular monolith, with PostgreSQL as the source of truth, SignalR for realtime notifications, and private MinIO storage for media. The product supports direct and group chat, image and AI-assisted image messaging, and an authenticated MCP integration through which an authorized ChatGPT or MCP client can inspect conversations and join a configured AI Assistant to a group. n8n automation remains planned and is not presented as complete.
+## Quick navigation
 
-## Feature status
+- [Assignment coverage](#assignment-coverage)
+- [Technology stack](#technology-stack)
+- [Architecture](#architecture-at-a-glance)
+- [Visual preview](#visual-preview)
+- [Reviewer quick start](#reviewer-quick-start)
+- [Validation](#validation-snapshot)
+- [Documentation](#documentation-index)
 
-| Capability | Status |
+## Assignment coverage
+
+| Requirement | Implementation | Evidence/status |
+| --- | --- | --- |
+| PC chat client | Angular Web | PASS — tests, build, screenshots |
+| Android client | Flutter | PASS — analyze, tests, APK build, screenshots |
+| iOS target | Flutter iOS project | MANUAL VALIDATION REQUIRED — simulator CI build passed; runtime not claimed |
+| Realtime messaging | REST persistence + SignalR notification + REST resync | PASS — automated and manual evidence |
+| Authentication and groups | Backend vertical slices + Web/Mobile flows | PASS — tests and screenshots |
+| Image messages | Authenticated API + private MinIO | PASS — tests and runtime evidence |
+| AI image messages | Server-side provider workflow | PARTIAL — implementation tested; live quota unavailable |
+| MCP | Streamable HTTP server and three tools | PASS locally — public HTTPS endpoint not deployed |
+| n8n | 24-hour Ollama summaries, Sheets, HTML report | PASS locally — workflow and runtime evidence |
+| Google Sheets | Thread, daily, and run outputs | PASS — [public reviewer evidence](https://docs.google.com/spreadsheets/d/1cDGyZVVe_jo4JZi6PDkPe3ksoMnDZ1O3TjqEvgEbgSg/edit?usp=sharing) |
+
+## Capabilities
+
+- Registration, login, session restoration, and password visibility controls.
+- Direct conversations and owner-managed groups with rename, member, ownership, and leave actions.
+- Paginated text and private image messaging, replies, sender-only edit/delete, receipts, unread state, and presence transitions.
+- PostgreSQL persistence followed by SignalR notifications and authoritative REST resynchronization.
+- Server-side AI image generation workflow with explicit preview, regenerate, send, and cancel actions.
+- Authenticated MCP tools to list conversations, retrieve a thread, and join the configured assistant to a group without duplicates.
+- n8n 24-hour per-thread and overall Vietnamese summaries through Ollama, Google Sheets audit rows, and a local HTML report.
+
+## Technology stack
+
+| Layer | Technology |
 | --- | --- |
-| Authentication | Complete |
-| Direct chat | Complete |
-| Group chat | Complete |
-| Realtime messaging | Complete |
-| Image messaging | Complete |
-| AI-assisted image messaging | Complete |
-| Angular Web client | Complete |
-| Flutter Android/iOS client | Complete |
-| MCP conversation listing | Locally validated |
-| MCP thread retrieval and AI summarization flow | Locally validated |
-| MCP group join | Locally validated |
-| AI Assistant presentation in Web and Mobile | Locally validated |
-| n8n workflow | Planned |
-| Public HTTPS MCP deployment | Pending deployment |
+| Backend | .NET 9 / ASP.NET Core, EF Core 9.0.18, Npgsql 9.0.4, SignalR |
+| Database | PostgreSQL; n8n Compose uses `postgres:18-alpine` |
+| Web | Angular 21.1, TypeScript, RxJS, Vitest 4.0.8 |
+| Mobile | Flutter 3.44.6 / Dart 3.12.2 |
+| Media | MinIO SDK 7.0.0, private S3-compatible storage, ImageSharp 3.1.12 |
+| MCP | ASP.NET Core host, Model Context Protocol SDK 1.4.1 |
+| Automation | n8n 2.30.5, Ollama `qwen3:4b`, Google Sheets, nginx Alpine |
+| Delivery | Docker Compose and GitHub Actions |
 
-## MCP / ChatGPT integration
+## Architecture at a glance
 
 ```mermaid
 flowchart LR
-    User --> Client[ChatGPT / MCP Client]
-    Client --> MCP[MCP Server]
-    MCP --> API[Backend Integration API]
+    Web[Angular Web] -->|REST + SignalR| API[ASP.NET Core API]
+    Mobile[Flutter Mobile] -->|REST + SignalR| API
+    Client[ChatGPT / MCP client] -->|Bearer-authenticated MCP| MCP[RealtimeChat.Mcp]
+    MCP -->|X-Integration-Key| API
+    N8N[n8n] -->|X-Integration-Key| API
     API --> DB[(PostgreSQL)]
-    API --> SignalR
-    SignalR --> Web[Angular Web]
-    SignalR --> Mobile[Flutter Mobile]
+    API --> MinIO[(Private MinIO)]
+    API --> AI[AI image provider]
+    N8N --> Ollama[Ollama qwen3:4b]
+    N8N --> Sheets[Google Sheets]
+    N8N --> Report[Local HTML report]
 ```
 
-Users interact in natural language through ChatGPT or another authorized MCP client. The client discovers and invokes the MCP tools; the repository PowerShell scripts are local-development and smoke-test utilities, not the final user experience. Angular Web and Flutter Mobile display the resulting AI Assistant membership and messages, but never hold MCP credentials or call MCP tools.
+Clients never access PostgreSQL, MinIO, provider credentials, or privileged Integration APIs directly. See the complete [architecture](docs/architecture.md) and [assignment traceability matrix](docs/assignment-traceability.md).
 
-See the [end-user flow and UI guide](docs/mcp-user-flow-and-ui.md) and the [MCP implementation and local configuration guide](docs/mcp-chatgpt-integration.md).
+## Visual preview
 
-> **Deployment note:** The repository currently validates MCP locally. A public HTTPS MCP address will be added before final submission.
+| Angular Web | Flutter Mobile | n8n automation |
+| --- | --- | --- |
+| <img src="Images/web/HomePage_PC.png" alt="Angular Web conversation workspace" width="420"> | <img src="Images/flutter/BoxChat_Mobile.png" alt="Flutter Mobile chat thread" width="210"> | <img src="Images/n8n%20workflow/n8n_Workflow2.png" alt="Successful n8n workflow execution" width="420"> |
 
-## Quick local run commands
+[View the full visual walkthrough](docs/screenshots.md).
 
-Backend and MCP:
+## Reviewer quick start
+
+1. Read [Setup and run](docs/setup-and-run.md) for prerequisites, local environment variables, migrations, and startup order.
+2. Use [Testing](docs/testing.md) for exact automated and manual verification commands.
+3. Review the [screenshots and visual evidence](docs/screenshots.md).
+4. Follow the specialized guides for [MCP](docs/mcp-chatgpt-integration.md), [MCP end-user flow](docs/mcp-user-flow-and-ui.md), and [n8n automation](docs/n8n-chat-summary-workflow.md).
+
+Typical local startup:
 
 ```powershell
+# PostgreSQL must already be reachable.
+Set-Location .\infra\media
+docker compose up -d
+Set-Location ..\..
+
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\run-mcp-local.ps1"
-```
 
-Angular:
-
-```powershell
-Set-Location ".\apps\web"
+# Separate terminal
+Set-Location .\apps\web
+npm ci
 npm start
-```
 
-Flutter:
-
-```powershell
-Set-Location ".\apps\mobile"
+# Separate terminal, Android emulator
+Set-Location .\apps\mobile
+flutter pub get
 flutter run
 ```
 
-MCP smoke test:
+Main local endpoints:
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\test-mcp-local.ps1" -AutoSelectGroup -TestJoin
+| Service | URL |
+| --- | --- |
+| Angular | <http://localhost:4200> |
+| Backend API | <http://localhost:5157> |
+| MCP | <http://localhost:5183/mcp> |
+| MinIO API / console | <http://localhost:9000> / <http://localhost:9001> |
+| n8n | <http://localhost:5678> |
+| Daily report | <http://localhost:8088> |
+
+## MCP integration summary
+
+`RealtimeChat.Mcp` exposes Streamable HTTP at `http://localhost:5183/mcp`. An authorized MCP client can discover `list_chat_conversations`, `get_chat_thread`, and `join_group_chat`. The MCP bearer token protects the protocol endpoint; a different Integration key protects MCP-to-Backend calls. Local health/smoke validation passed, while a public HTTPS address remains a deployment requirement. See the [MCP guide](docs/mcp-chatgpt-integration.md).
+
+## n8n automation summary
+
+The importable workflow runs manually or daily at 08:00 in `Asia/Ho_Chi_Minh`. It paginates conversations/threads, filters the last 24 hours, requests concise Vietnamese summaries from local Ollama, appends three Google Sheets record types, and publishes escaped UTF-8 HTML through local nginx. It is scheduled batch automation, not a per-message realtime workflow. See the [n8n guide](docs/n8n-chat-summary-workflow.md).
+
+## Repository map
+
+```text
+.
+├── apps
+│   ├── backend          # Domain, Application, Infrastructure, API, MCP, tests
+│   ├── web              # Angular standalone client
+│   └── mobile           # Flutter Android/iOS client
+├── automation/n8n       # Importable daily-summary workflow
+├── infra                # MinIO and n8n/report Docker Compose stacks
+├── docs                 # Setup, testing, architecture, and integration guides
+├── scripts              # Safe local launch and smoke-test utilities
+├── Images               # Committed submission screenshots
+└── .github/workflows    # Backend, Web, and Mobile CI
 ```
 
-`-TestJoin` changes group membership. Stop Backend and MCP with:
+## Validation snapshot
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\stop-mcp-local.ps1"
-```
+- Backend Release build: 0 warnings and 0 errors.
+- Backend: 34 Domain + 83 Application + 72 Integration/MCP = **189/189 tests passed**.
+- Angular: **521/521 tests passed**; production build passed with two non-blocking component-style budget warnings.
+- Flutter: format check and analyze passed; **75/75 tests passed**; Android debug APK built successfully.
+- iOS: latest unchanged-Mobile CI built the simulator target with `--no-codesign` successfully; device runtime remains manual.
+- n8n: Compose configuration, workflow structure, environment references, JavaScript code nodes, running services, Ollama model, and report HTTP response passed local checks.
+- MCP: local authentication, initialization, tool discovery, conversation listing, and thread retrieval passed. The state-changing join was not repeated during final documentation validation.
 
-## Test evidence
+The full command log, caveats, and manual scenarios are in [docs/testing.md](docs/testing.md).
 
-- Backend: 189/189 tests passed; build passed with 0 warnings and 0 errors.
-- Angular: 523/523 tests passed; production build passed with no budget warnings.
-- Flutter: analyze passed; 75/75 tests passed; Android debug build passed.
-- MCP local runtime: all three tools passed; a repeated join returned `alreadyMember` without duplicates.
+## Security and limitations
 
-## Architecture
+- Secrets belong in User Secrets, environment variables, or untracked local configuration. Example files contain names only.
+- Operational secrets should be rotated through their owning platform and never copied into issue/PR logs.
+- MCP bearer tokens and Backend Integration keys are different secrets and never belong in URLs.
+- Workflow exports contain no Google private key or runtime credential data.
+- The report server and MCP endpoint are locally validated; public HTTPS deployment is pending.
+- Live AI image generation was not verified without provider billing/quota.
+- Presence is held in memory per API instance; distributed presence/SignalR scale-out is not configured.
+- PostgreSQL migrations are applied explicitly and are never run automatically by the clients.
 
-- PostgreSQL is the source of truth; REST commands persist before SignalR broadcasts.
-- Image metadata is stored in PostgreSQL and normalized bytes in a private MinIO bucket.
-- Angular, Flutter, MCP and n8n communicate through HTTP/SignalR APIs and never access the database directly.
-- MCP setup, tools, security boundaries, local URLs, and current ChatGPT limitations are documented
-  in the [MCP integration guide](docs/mcp-chatgpt-integration.md).
-- Controllers, hubs, components and widgets remain thin; business rules live in Application/Domain.
+## Documentation index
 
-See [architecture](docs/architecture.md), [ADR 0001](docs/adr/0001-modular-monolith-clean-architecture.md), and the official [Phase 2 → Phase 3 handoff](docs/handoffs/phase-2-to-phase-3.md).
+- [Setup and run](docs/setup-and-run.md)
+- [Testing and validation](docs/testing.md)
+- [Architecture](docs/architecture.md)
+- [Assignment traceability](docs/assignment-traceability.md)
+- [Screenshots](docs/screenshots.md)
+- [MCP integration](docs/mcp-chatgpt-integration.md)
+- [MCP user flow and UI](docs/mcp-user-flow-and-ui.md)
+- [n8n daily summary workflow](docs/n8n-chat-summary-workflow.md)
+- [AI image messaging](docs/ai-image-messaging.md)
+- [Backend Integration API](docs/backend-integration.md)
+- [Architecture decision record](docs/adr/0001-modular-monolith-clean-architecture.md)
 
-## Local backend
+## Reviewer notes and public evidence
 
-Prerequisites: .NET SDK 9, PostgreSQL, and MinIO when testing media features. Configure connection, JWT, media and integration values with User Secrets or environment variables.
-
-```powershell
-dotnet restore RealtimeChat.sln
-dotnet build RealtimeChat.sln --no-restore
-dotnet test RealtimeChat.sln --no-build
-
-dotnet ef database update --project apps/backend/src/RealtimeChat.Infrastructure/RealtimeChat.Infrastructure.csproj --startup-project apps/backend/src/RealtimeChat.Api/RealtimeChat.Api.csproj --context RealtimeChatDbContext
-
-dotnet run --project apps/backend/src/RealtimeChat.Api/RealtimeChat.Api.csproj -- --urls http://localhost:5157
-```
-
-Local MinIO is documented in [infra/media/README.md](infra/media/README.md):
-
-```powershell
-cd infra/media
-docker compose up -d
-```
-
-When the API, PostgreSQL, MinIO, migrations and process environment are ready:
-
-```powershell
-./scripts/test-backend-smoke.ps1 -BaseUrl http://localhost:5157
-```
-
-The local MinIO S3 endpoint is `http://localhost:9000`; its administration console is
-`http://localhost:9001`. Credentials remain in local environment configuration and must not be
-committed.
-
-## Local Angular web
-
-The Angular client supports authentication, direct and group conversations, canonical conversation
-URLs, text and image messaging, SignalR delivery, read/unread receipts, and responsive desktop/mobile
-layouts. Start it separately from the API:
-
-```powershell
-cd D:\MyP\RealtimeChat\apps\web
-npm ci
-npm start
-```
-
-- Web: <http://localhost:4200>
-- API: <http://localhost:5157>
-- SignalR hub: <http://localhost:5157/hubs/chat>
-
-Run its verification with `npm test -- --watch=false` and `npm run build`. For a realtime smoke
-test, sign in with two browser profiles, open the same conversation, and verify that text/image
-messages and unread state update without refreshing either browser. Image bytes travel only through
-the authenticated backend API; the browser never receives MinIO credentials or direct object URLs.
-
-The Phase 3 web workspace also supports full owner group management (rename, add/remove members,
-ownership transfer, and leave), text/image replies, sender-only text editing, sender-only soft
-deletion of text/images, and server-backed delivery/read summaries. Presence is change-event based:
-peers begin as **Unknown**, observed transitions show Online/Offline, and reconnect resets known
-states to Unknown until another server transition arrives. The current backend presence registry is
-single-instance and in-memory. Uploaded images that are cancelled before attachment are cleaned up
-best-effort through the authenticated API; ambiguous sends retain their operation identity for a
-safe retry. Verify these lifecycles with two browser profiles before release.
-
-Local n8n setup remains in [infra/n8n/README.md](infra/n8n/README.md). No local `.env`, token, password, connection string or storage credential is committed.
+The workflow writes reviewer-visible rows to the approved [Google Sheets workbook](https://docs.google.com/spreadsheets/d/1cDGyZVVe_jo4JZi6PDkPe3ksoMnDZ1O3TjqEvgEbgSg/edit?usp=sharing). The workbook is evidence only; no credential or private key is stored in this repository.

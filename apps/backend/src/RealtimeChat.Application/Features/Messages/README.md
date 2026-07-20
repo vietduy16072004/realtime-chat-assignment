@@ -1,3 +1,3 @@
-# Messages
+# Messages feature
 
-Use cases in this feature will be organized into `Commands`, `Queries`, `Handlers`, and `Validators`. Phase 1 intentionally contains no business implementation.
+Application slices cover cursor-based history, text/image send, reply linkage, sender edit/delete, and delivered/read receipts. Persistence completes before realtime notifications are emitted.

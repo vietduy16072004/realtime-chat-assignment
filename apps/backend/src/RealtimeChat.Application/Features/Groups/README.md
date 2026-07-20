@@ -1,3 +1,3 @@
-# Groups
+# Groups feature boundary
 
-Use cases in this feature will be organized into `Commands`, `Queries`, `Handlers`, and `Validators`. Phase 1 intentionally contains no business implementation.
+Current group use cases are implemented as conversation vertical slices under `Features/Conversations`. This reserved folder must not become a second implementation of the same ownership and membership rules.

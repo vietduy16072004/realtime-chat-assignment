@@ -164,3 +164,5 @@ deployment:
 - <https://help.openai.com/en/articles/11487775-connectors-in>
 
 No OpenAI API key is required by `RealtimeChat.Mcp`.
+
+Reviewer navigation: [Setup and run](setup-and-run.md) · [Testing](testing.md) · [MCP user flow and UI](mcp-user-flow-and-ui.md) · [Assignment traceability](assignment-traceability.md)

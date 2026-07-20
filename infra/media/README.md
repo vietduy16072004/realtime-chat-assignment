@@ -24,3 +24,5 @@ docker compose down
 ```
 
 Do not use `docker compose down -v` unless the local media objects should be permanently deleted. This repository does not contain `infra/media/.env`.
+
+For the full startup order and validation baseline, see [Setup and run](../../docs/setup-and-run.md) and [Testing](../../docs/testing.md).
