@@ -1,8 +1,8 @@
 # n8n workflow exports
 
-This directory will contain JSON workflows exported from n8n. Credentials, tokens, and other secrets must never be stored here.
+This directory contains importable n8n workflow JSON. Credentials, tokens, and other secrets must never be stored here.
 
-Future workflows will:
+`realtime-chat-daily-summary.json` implements the Phase 5.3 daily chat-summary workflow. It:
 
 1. Retrieve all chat threads.
 2. Summarize each thread.
@@ -10,4 +10,6 @@ Future workflows will:
 4. Publish the summary to a web page.
 5. Update Google Sheets.
 
-Phase 1 intentionally includes no placeholder workflow JSON.
+The workflow references the Google Service Account credential named **Realtime Chat Google Sheets** but contains no credential data. Runtime endpoints, model selection, spreadsheet ID, report URL, and Integration Key come from environment variables documented in `infra/n8n/.env.example`.
+
+See [the workflow guide](../../docs/n8n-chat-summary-workflow.md) for import, configuration, testing, and troubleshooting instructions.
