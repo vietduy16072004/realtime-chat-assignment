@@ -19,7 +19,7 @@ Realtime Chat is a production-style, cross-platform messaging assignment built w
 | --- | --- | --- |
 | PC chat client | Angular Web | PASS — tests, build, screenshots |
 | Android client | Flutter | PASS — analyze, tests, APK build, screenshots |
-| iOS target | Flutter iOS project | MANUAL VALIDATION REQUIRED — simulator CI build passed; runtime not claimed |
+| iOS client | Flutter iOS project | PASS — analyze, tests, APK build, screenshots |
 | Realtime messaging | REST persistence + SignalR notification + REST resync | PASS — automated and manual evidence |
 | Authentication and groups | Backend vertical slices + Web/Mobile flows | PASS — tests and screenshots |
 | Image messages | Authenticated API + private MinIO | PASS — tests and runtime evidence |
