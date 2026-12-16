@@ -2,7 +2,7 @@
 
 ## Architecture
 
-PostgreSQL stores `MediaAsset` metadata and message relationships only. Normalized image bytes are stored under a server-generated key in a private MinIO bucket. `IMediaObjectStorage` and `IImageProcessor` keep Application independent of MinIO and ImageSharp.
+PostgreSQL stores `MediaAsset` metadata and message relationships only. Normalized image bytes are stored under a server-generated key in a private MinIO bucket. `IMediaObjectStorage` and `IImageProcessor` keep Application independent of MinIO and SkiaSharp.
 
 Flow: authenticated upload → decode/normalize → private object upload → metadata persistence → image-message REST command → database commit → `message.created` SignalR event. Upload alone does not broadcast.
 

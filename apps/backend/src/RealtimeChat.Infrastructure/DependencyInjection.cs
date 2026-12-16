@@ -52,7 +52,7 @@ public static class DependencyInjection
         services.AddScoped<IRealtimeAudienceRepository, RealtimeAudienceRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IBackendReadinessProbe, BackendReadinessProbe>();
-        services.AddSingleton<IImageProcessor, ImageSharpImageProcessor>();
+        services.AddSingleton<IImageProcessor, SkiaImageProcessor>();
         services.AddSingleton(_ => MediaStorageOptions.FromConfiguration(configuration));
         services.AddSingleton<IMediaObjectStorage, MinioMediaObjectStorage>();
         services.AddSingleton<IMediaCleanupReporter, MediaCleanupReporter>();

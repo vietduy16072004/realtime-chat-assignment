@@ -46,7 +46,7 @@ Realtime Chat is a production-style, cross-platform messaging assignment built w
 | Database | PostgreSQL; n8n Compose uses `postgres:18-alpine` |
 | Web | Angular 21.1, TypeScript, RxJS, Vitest 4.0.8 |
 | Mobile | Flutter 3.44.6 / Dart 3.12.2 |
-| Media | MinIO SDK 7.0.0, private S3-compatible storage, ImageSharp 3.1.12 |
+| Media | MinIO SDK 7.0.0, private S3-compatible storage, SkiaSharp 4.159.0 |
 | MCP | ASP.NET Core host, Model Context Protocol SDK 1.4.1 |
 | Automation | n8n 2.30.5, Ollama `qwen3:4b`, Google Sheets, nginx Alpine |
 | Delivery | Docker Compose and GitHub Actions |
