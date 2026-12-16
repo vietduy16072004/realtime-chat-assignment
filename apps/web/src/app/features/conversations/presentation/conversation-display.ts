@@ -23,10 +23,11 @@ export function conversationDisplayTitle(
     return conversation.title?.trim() || 'Group conversation';
   }
 
-  return (
-    conversation.activeMembers.find((member) => member.userId !== currentUserId)?.username.trim() ||
-    'Direct conversation'
+  const currentId = normalizeUserId(currentUserId);
+  const peer = conversation.activeMembers.find((member) =>
+    currentId === null ? member.userId !== currentUserId : normalizeUserId(member.userId) !== currentId,
   );
+  return peer?.username.trim() || 'Direct conversation';
 }
 
 export function conversationLastMessagePreview(

@@ -59,6 +59,18 @@ describe('conversation display helpers', () => {
     expect(conversationDisplayTitle(conversation, currentUserId)).toBe('peer-user');
   });
 
+  it('recognizes the current user despite GUID casing and whitespace', () => {
+    const id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    const direct = {
+      ...conversation,
+      activeMembers: [
+        { ...conversation.activeMembers[0], userId: id },
+        conversation.activeMembers[1],
+      ],
+    };
+    expect(conversationDisplayTitle(direct, ' ' + id.toUpperCase() + ' ')).toBe('peer-user');
+  });
+
   it('uses a persisted group title and a safe group fallback', () => {
     expect(conversationDisplayTitle({ ...conversation, type: 'Group', title: '  Team  ' }, currentUserId)).toBe(
       'Team',
