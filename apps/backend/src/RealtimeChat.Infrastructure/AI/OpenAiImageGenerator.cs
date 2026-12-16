@@ -102,7 +102,7 @@ public sealed class OpenAiImageGenerator(HttpClient httpClient, AiImageOptions o
             try { bytes = Convert.FromBase64String(encoded); }
             catch (FormatException) { throw InvalidResponse(); }
             if (bytes.Length == 0) throw InvalidResponse();
-            if (bytes.LongLength > ImageSharpImageProcessor.MaxUploadBytes)
+            if (bytes.LongLength > SkiaImageProcessor.MaxUploadBytes)
                 throw new AiImageGenerationException(
                     AiImageErrorCode.InvalidResponse,
                     "The generated image exceeds the media size limit.");
